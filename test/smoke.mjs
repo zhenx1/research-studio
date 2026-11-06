@@ -1,4 +1,4 @@
-﻿// 浏览器半部的本地单测：注册契约 + Markdown 引擎 + 首屏渲染。
+// 浏览器半部的本地单测：注册契约 + Markdown 引擎 + 首屏渲染。
 // 运行：node test/smoke.mjs
 import { readFileSync } from 'node:fs'
 import { createContext, runInContext } from 'node:vm'
@@ -368,5 +368,32 @@ const imgBlock = t.parseBlocks(imgDoc).find((b) => String(b.md || '').includes('
 assert(!!imgBlock, '含图片的块被解析出来')
 assert(String(imgBlock.md).includes('<img src="a.png"'), '图片块的 md 原文完整保留（未编辑时按原样回写）')
 assert(!t.serializeBlock({ innerText: '', querySelector: () => null, querySelectorAll: () => [] }, imgBlock).includes('<img'), '纯文本序列化会丢图（这正是需要 renderedText 守卫的原因）')
+
+// ── 卡片桥：来源与载荷校验（S3）──────────────────────────────────────
+// 陌生 origin 一律丢弃；沙箱 iframe（origin 为 "null"）必须能在 window.frames 里找到
+assert(t.bridgeSourceOk({ origin: 'https://evil.example', source: {} }) === false, '卡片桥：陌生 origin 被拒')
+assert(t.bridgeSourceOk({ origin: 'null', source: null }) === false, '卡片桥：没有 source 被拒')
+assert(t.bridgeSourceOk({ origin: 'null', source: sandbox.window }) === true, '卡片桥：同窗口（origin null）放行')
+const fakeFrame = { frames: [] }
+sandbox.window.frames = [fakeFrame]
+assert(t.bridgeSourceOk({ origin: 'null', source: fakeFrame }) === true, '卡片桥：window.frames 里的 frame 放行')
+assert(t.bridgeSourceOk({ origin: 'https://evil.example', source: fakeFrame }) === false, '卡片桥：即便 source 眼熟，跨源 origin 仍被拒')
+
+// 动作白名单与 label 形状：只有这几个动作能走到落盘/自动发送分支
+assert(!t.bridgeActions['rm -rf'], '卡片桥：未知动作不在白名单')
+assert(!!t.bridgeActions['apply-line'] && !!t.bridgeActions.adopt && !!t.bridgeActions.discard && !!t.bridgeActions.undo, '卡片桥：四个合法动作都在白名单')
+assert(t.bridgeLabel.test('第三章.md:5') === true, '卡片桥：文件:行 通过')
+assert(t.bridgeLabel.test('第三章.md:12-18') === true, '卡片桥：文件:起-止 通过')
+assert(t.bridgeLabel.test('javascript:alert(1)') === false, '卡片桥：非 文件:行 的 label 被拒')
+
+// ── 按会话的界面状态（切走再切回来不能丢）──────────────────────────────
+t.uiSave('sess-a', { openPath: 'D:/ws/第三章.md', expanded: { 'D:/ws/lib': true }, mode: 'edit', tabs: ['a.md'] })
+t.uiSave('sess-a', { mode: 'preview' })
+const uiA = t.uiLoad('sess-a')
+assert(uiA.openPath === 'D:/ws/第三章.md', '界面状态：打开的文件被记住')
+assert(uiA.expanded['D:/ws/lib'] === true, '界面状态：展开的目录被记住')
+assert(uiA.mode === 'preview', '界面状态：后续 patch 覆盖同字段')
+assert(uiA.tabs.length === 1, '界面状态：标签列表被记住')
+assert(t.uiLoad('sess-b') === null, '界面状态：不同会话互不串味')
 
 console.log('\n全部通过。')
