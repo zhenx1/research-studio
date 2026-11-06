@@ -20,6 +20,7 @@
   },
   "files": [
     "lib/",
+    "src/",
     "locale/*.json",
     "icon.svg",
     "cordis.patch.yml",
@@ -65,6 +66,7 @@
     "node": ">=20"
   },
   "scripts": {
+    "build:client": "node scripts/build-client.mjs",
     "test": "node test/smoke.mjs && node test/host.mjs",
     "audit": "node test/audit.mjs",
     "preview": "node test/preview.mjs",
@@ -72,6 +74,6 @@
     "harness": "node scripts/layout-harness.mjs",
     "vendor:katex": "node scripts/vendor-katex.mjs",
     "docs:fetch": "node scripts/fetch-docs.mjs",
-    "verify": "node test/smoke.mjs && node test/host.mjs && node scripts/lint-dead.mjs && node scripts/vendor-katex.mjs"
+    "verify": "node scripts/build-client.mjs && node test/smoke.mjs && node test/host.mjs && node scripts/lint-dead.mjs && node scripts/vendor-katex.mjs"
   }
 }
