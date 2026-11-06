@@ -1,7 +1,7 @@
----
-name: quoted-revision
-description: Revise a manuscript passage the user quoted from Research Studio (a chat blockquote ending with "来源：文件.md:行号") or that the user clearly wants changed. Use whenever the message contains such a quote, or says 改这段/这段改一下/把这段改得更正式/按上面的引用修改, or when a revision target must be located in a .md draft before editing. Produces a fixed three-part reply (方案与理由表格 / 修改内容引用块 / 改动对比表格) and edits the file at the quoted line.
----
+# 引用段落修订（写作台）
+
+> 本文件是 Research Studio 写作台「引用文本 → 改稿」的完整协议原文，
+> 从 quoted-revision 技能并入 thesis-writing；细则冲突时以主文件 SKILL.md 的写作风格规则为准。
 
 # 引用段落修订
 

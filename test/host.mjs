@@ -81,11 +81,12 @@ assert(typeof skill.content === 'string' && skill.content.length > 1000, 'docx �
 assert(skill.resourceBase && skill.resourceBase.kind === 'directory' && /skills[\\/]docx-precise-edit$/.test(skill.resourceBase.path), 'docx resourceBase 指向包内技能目录')
 assert(skill.invocation && skill.invocation.modelInvocable === true, 'docx 模型可调用')
 
-const quoted = byName['quoted-revision']
-assert(!!quoted, '技能 quoted-revision')
-assert(/来源/.test(quoted.description), 'quoted 描述点明「来源：文件:行号」锚点')
-assert(typeof quoted.content === 'string' && quoted.content.length > 2000, 'quoted 正文已加载')
-assert(/skills[\\/]quoted-revision$/.test(quoted.resourceBase.path), 'quoted resourceBase 指向包内技能目录')
+const thesis = byName['thesis-writing']
+assert(!!thesis, '技能 thesis-writing')
+assert(/来源/.test(thesis.description) && /润色|改稿/.test(thesis.description), 'thesis 描述同时覆盖引用改稿与正文写作')
+assert(typeof thesis.content === 'string' && thesis.content.length > 4000, 'thesis 正文已加载（含并入的引用修订协议）')
+assert(/06-quote-revision/.test(thesis.content), 'thesis 正文指向合并进来的引用修订细则')
+assert(/skills[\\/]thesis-writing$/.test(thesis.resourceBase.path), 'thesis resourceBase 指向包内技能目录')
 
 // 系统提示词段落：两个技能各有一条"先加载"的硬约束
 const policy = registeredSections.find((s) => s.name === 'research-studio/docx-editing')
@@ -94,11 +95,11 @@ assert(/docx-precise-edit/.test(policy.text), 'docx 提示词点名了技能')
 assert(/skill/.test(policy.text) && /先调用/.test(policy.text), 'docx 提示词要求先加载技能')
 assert(typeof policy.order === 'number' && Number.isFinite(policy.order), 'docx 段落 order 有限数值')
 
-const quotedPolicy = registeredSections.find((s) => s.name === 'research-studio/quoted-revision')
-assert(!!quotedPolicy, '注册了 quoted-revision 提示词段落')
-assert(/quoted-revision/.test(quotedPolicy.text), 'quoted 提示词点名了技能')
-assert(/来源/.test(quotedPolicy.text), 'quoted 提示词写明触发锚点')
-assert(typeof quotedPolicy.order === 'number' && Number.isFinite(quotedPolicy.order), 'quoted 段落 order 有限数值')
+const thesisPolicy = registeredSections.find((s) => s.name === 'research-studio/thesis-writing')
+assert(!!thesisPolicy, '注册了 thesis-writing 提示词段落')
+assert(/thesis-writing/.test(thesisPolicy.text), 'thesis 提示词点名了技能')
+assert(/来源/.test(thesisPolicy.text) && /润色|章节小结/.test(thesisPolicy.text), 'thesis 提示词覆盖引用改稿与正文写作两类触发')
+assert(typeof thesisPolicy.order === 'number' && Number.isFinite(thesisPolicy.order), 'thesis 段落 order 有限数值')
 
 const read = await invoke('POST', '/research-studio/read', { sessionId: 's1', path: 'manuscript/a.md' })
 assert(read.status === 200 && read.body.value.text === '# 原始\n', '读取正文')
