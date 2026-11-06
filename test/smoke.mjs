@@ -138,8 +138,9 @@ const ctxForInput = (input) => ({
 const quote = t.insertQuoteToComposer(ctxForInput(fakeInput), 'sid', { text: '正文内容', label: '第三章.md:5', ref: '```第三章.md:5\n正文内容\n```' })
 assert(quote.ok === true && quote.mode === 'quote', '走原生 insertQuote 通道')
 assert(chip && chip.kind === 'quote', '传给宿主的是原生引用')
-assert(chip.text.startsWith('正文内容'), '引用正文在前')
+assert(chip.text.startsWith('> 正文内容'), '引用正文以 Markdown 引用块形式在前')
 assert(chip.text.endsWith('来源：第三章.md:5'), '引用块末尾补了来源行')
+assert(/^> 来源：/.test(chip.text.split('\n\n')[0].split('\n').slice(-1)[0]) || chip.text.includes('\n>\n> 来源：'), '来源行本身也在引用块里')
 assert(chip.focused === true, '插入后焦点交还输入框')
 
 // 老宿主：没有 insertQuote，退回 reference chip

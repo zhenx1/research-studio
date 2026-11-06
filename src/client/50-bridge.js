@@ -134,7 +134,10 @@
 
         // 1) 原生引用通道（末尾补一行来源，让模型知道出自哪个文件哪一行）
         if (typeof input.insertQuote === 'function') {
-          var quoted = label ? text + '\n\n来源：' + label : text
+          // 逐行加 `> `：宿主的引用节点在消息里可能被摊平成普通段落，而 thesis-writing
+          // 技能认的是 Markdown 引用块（`> 原文 … > 来源：文件:行号`），两种渲染下都要成立。
+          var quotedBody = String(text).split(/\r?\n/).map(function (line) { return '> ' + line }).join('\n')
+          var quoted = label ? quotedBody + '\n>\n> 来源：' + label : quotedBody
           if (input.insertQuote(quoted)) return done('quote')
           return { ok: false, reason: '宿主拒绝了引用' }
         }

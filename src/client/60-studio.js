@@ -257,10 +257,42 @@
           try {
             var el = target && target.nodeType === 3 ? target.parentNode : target
             while (el && el.getAttribute && el.getAttribute('data-blk') === null) el = el.parentNode
-            if (!el || !el.getAttribute) return
-            var index = el.getAttribute('data-blk')
-            if (index !== null) dirtyBlocksRef.current[String(index)] = true
-          } catch { /* 标记失败就退回全量比对 */ }
+            if (el && el.getAttribute) {
+              var index = el.getAttribute('data-blk')
+              if (index !== null) {
+                dirtyBlocksRef.current[String(index)] = true
+                return true
+              }
+            }
+          } catch { /* 落到下面的兜底 */ }
+
+          // 兜底一：光标所在的块。打字时 input 事件的 target 常常是整个 .rs-doc 容器
+          // （浏览器把可编辑根当事件源），而光标才是真正被改动的位置。
+          try {
+            var selection = typeof window !== 'undefined' ? window.getSelection() : null
+            var node = selection && selection.anchorNode
+            var fromSelection = node && (node.nodeType === 3 ? node.parentNode : node)
+            while (fromSelection && fromSelection.getAttribute && fromSelection.getAttribute('data-blk') === null) {
+              fromSelection = fromSelection.parentNode
+            }
+            if (fromSelection && fromSelection.getAttribute) {
+              var selected = fromSelection.getAttribute('data-blk')
+              if (selected !== null) {
+                dirtyBlocksRef.current[String(selected)] = true
+                return true
+              }
+            }
+          } catch { /* 继续兜底 */ }
+
+          // 兜底二：定位不到就整篇标记为脏 —— 宁可多读一遍 DOM，也不能把改动写丢。
+          var root = artRef.current
+          if (!root || !root.children) return false
+          for (var i = 0; i < root.children.length; i++) {
+            var child = root.children[i]
+            var idx = child.getAttribute ? child.getAttribute('data-blk') : null
+            if (idx !== null) dirtyBlocksRef.current[String(idx)] = true
+          }
+          return false
         }
 
         function reportSave(status, detail) {
@@ -285,6 +317,22 @@
         }
 
         React.useEffect(guarded('style', function () { ensureStyle() }), [])
+        // 原生 input 兜底：可编辑区的 input 事件有时以整个 .rs-doc 为 target，
+        // 也可能只走原生通道（React 合成事件收不到）。这里在容器上挂一条捕获监听，
+        // 与 React 的 onInput 走同一个处理函数 —— 两条路任一生效都不会丢改动。
+        React.useEffect(guarded('studio-input', function () {
+          var root = artRef.current
+          if (!root || mode !== 'studio') return undefined
+          function onNativeInput(event) {
+            markDirtyBlock(event && event.target)
+            setDirtyBoth(true)
+            if (composingRef.current) return
+            scheduleSave()
+          }
+          root.addEventListener('input', onNativeInput, true)
+          return function () { root.removeEventListener('input', onNativeInput, true) }
+          // eslint-disable-next-line react-hooks/exhaustive-deps
+        }), [mode, openPath])
         // KaTeX 是外部懒加载：到达后清缓存并重绘，公式从内置排版器升级成 KaTeX
         React.useEffect(guarded('katex-ready', function () {
           return katexReady(function () { setTick(function (t) { return t + 1 }) })
@@ -901,6 +949,14 @@
             reportSave('failed', '会丢失 ' + (beforeCount - afterCount) + ' 个图片标签')
             return Promise.resolve(false)
           }
+          // 安全闸 2：把有内容的文档写成空白，一定是序列化出了问题（DOM 结构被破坏、
+          // 分块没渲染完等）。宁可报错也不覆盖磁盘 —— 用户敲的字比"保存成功"重要。
+          var hasBodyBefore = String(baseRef.current).replace(/\s+/g, '').length > 0
+          var hasBodyAfter = String(next).replace(/\s+/g, '').length > 0
+          if (hasBodyBefore && !hasBodyAfter) {
+            reportSave('failed', '编辑区内容为空，已阻止覆盖磁盘（原文仍在文件里，可点刷新重新载入）')
+            return Promise.resolve(false)
+          }
           savingRef.current = true
           reportSave('saving')
           function attempt(baseHash, retriesLeft) {
@@ -1352,11 +1408,13 @@
             saveState.status === 'failed'
               ? 'M8 3v6 M8 11.5h.01 M2.5 8a5.5 5.5 0 1 0 11 0 5.5 5.5 0 1 0-11 0'
               : 'M3 8.5 6.2 11.7 13 4.9',
-            dirty ? '保存到磁盘' : '已保存',
+            // 无障碍名要描述「动作」，不能随状态改口（读屏用户听到"已保存"不知道是什么按钮）。
+            // 状态放在 data-tip 与状态行里。
+            '保存到磁盘',
             false,
             function () { void saveNow() },
             false,
-            '保存'
+            dirty ? '有未保存的改动，点一下写入磁盘' : '已保存 · 点一下重新写入'
           )
           var reloadIcon = refreshButton('刷新', reopenCurrent)
           // 同名 docx 存在时，才给「同步回 Word」——避免点了没东西可同步
