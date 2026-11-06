@@ -27,8 +27,8 @@
 
 | # | 事项 | 官方依据 | 难点 / 前置 |
 |---|---|---|---|
-| R10 | KaTeX 外置：`client.js` 756 KB → <150 KB。候选：`dsh.client.external` 声明非基线依赖，或走 client-resources 静态资源懒加载 | `reference/subsystems/client-resources.md`、`client-modules.md`（`external` 字段） | 需先确认 KaTeX 能否作为 external 模块到达浏览器；当前是内联字符串，HMR 每次改一行都重传 756 KB |
-| R5–R9 | 把 `client.js` 拆成可构建的模块（CSS → Markdown 引擎 → 数据通道 → 卡片桥 → hooks） | `reference/cookbook/adding-a-package.md`、`develop/basic/publish.md` | 必须先做 R10，否则拆出来还是巨文件；拆完要保住 `window.__ModuleLoader__.load({id, factory})` 外部形状与 `exports.__test` 键 |
+| ~~R10~~ | ~~KaTeX 外置~~ **已完成**：Host 的 `/research-studio/vendor/*` 懒加载 + 客户端加载器 + 兜底 | `reference/subsystems/web-server.md`（插件自有响应头与缓存）、`client-modules.md` | `lib/client.js` **769 KB → 147 KB**；`test/host.mjs` 9 条 vendor 断言、`test/smoke.mjs` 公式双态断言、`scripts/vendor-katex.mjs` 守卫（已并入 `npm run verify`） |
+| R5–R9 | 把 `client.js` 拆成可构建的模块（CSS → Markdown 引擎 → 数据通道 → 卡片桥 → hooks） | `reference/cookbook/adding-a-package.md`、`develop/basic/publish.md` | R10 已完成（147 KB），但**拆分的前提是引入构建步骤**：浏览器模块表只提供基线模块（`react`），`__ModuleLoader__` 一个包只注册一个 factory，手写多文件无法互相 `require`。两条路：① 引入 esbuild/tsdown 把多文件打成 `lib/client.js`（要装 devDependency）；② 维持单文件、改用「按节注释 + 段落顺序」的人工分区。需要决策后再动手 |
 | R12 | 自建 HTTP 路由迁移到官方 Remote / API Gateway | `reference/api-gateway.md`、`reference/subsystems/typert.md` | Remote 的 Client 端拒绝缺严格 codec 的 SRC 描述符 → 纯 JS 无 TS 构建的插件进不去；前置是引入 TS 构建 |
 | S3b | 卡片桥的 `apply-line` 直写通道是否彻底改为「一律经 agent」 | `reference/subsystems/conversation.md`（业务节点） | 现在保留 `apply-line` 作为微改入口；若要更保守，改成只发指令、不直接落盘 |
 | UI1 | 界面文案走 Client locale 服务（`ctx.locale`），现在中文硬编码 | `subsystems/client-modules.md` + `develop/basic/index.md` | 需要把 `locale/*.json` 真正接进 `ctx.locale`，而不是只给 Plugin Manager 读 `meta` |
