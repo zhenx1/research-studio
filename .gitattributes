@@ -1,0 +1,10 @@
+# 统一换行：仓库内一律 LF，避免 Windows 检出时整树变更
+* text=auto eol=lf
+
+# 二进制/生成物，不做行尾与 diff 转换
+*.png binary
+*.jpg binary
+*.docx binary
+*.pdf binary
+*.woff2 binary
+*.katex.min.js -diff
