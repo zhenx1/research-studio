@@ -67,6 +67,7 @@
     "lint:dead": "node scripts/lint-dead.mjs",
     "harness": "node scripts/layout-harness.mjs",
     "vendor:katex": "node scripts/vendor-katex.mjs",
+    "docs:fetch": "node scripts/fetch-docs.mjs",
     "verify": "node test/smoke.mjs && node test/host.mjs && node scripts/lint-dead.mjs"
   }
 }

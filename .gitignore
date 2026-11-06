@@ -19,6 +19,9 @@ thesis_postprocess.py
 tools/
 test/*.png
 
+# ── 官方文档镜像（scripts/fetch-docs.mjs 可随时重建）────────────────
+docs/official/
+
 # ── 历史残留（92 MB 的 _tmp_ch2_sync* 等），见 docs/ROADMAP.md R2 ──
 _archive/
 
