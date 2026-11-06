@@ -18,6 +18,8 @@ writeFileSync(join(root, 'manuscript', 'a.md'), '# 原始\n', 'utf8')
 writeFileSync(join(root, 'secret.txt'), 'outside', 'utf8')
 
 let route = null
+const registeredSkills = []
+const registeredSections = []
 const ctx = {
   webServer: { register: (r) => { route = r; return () => {} } },
   effect: (fn) => { fn() },
@@ -25,7 +27,11 @@ const ctx = {
     ? { get: (id) => (id === 's1' ? { session: { id: 's1' } } : undefined) }
     : name === 'workingDirectory'
       ? { get: () => root }
-      : undefined)
+      : name === 'skills'
+        ? { register: (skill) => { registeredSkills.push(skill); return () => {} } }
+        : name === 'systemPrompt'
+          ? { section: (section) => { registeredSections.push(section); return () => {} } }
+          : undefined)
 }
 apply(ctx)
 assert(route !== null, '注册了路由')
@@ -64,6 +70,22 @@ function invoke(method, pathname, body) {
 
 const ping = await invoke('GET', '/research-studio/ping')
 assert(ping.status === 200 && ping.body.value.ready === true, 'ping 就绪')
+
+// 技能注册：docx-precise-edit 必须是 runtime skill（不是拷到 ~/.dsh/skills）
+const skill = registeredSkills[0]
+assert(!!skill, '注册了随包技能')
+assert(skill.name === 'docx-precise-edit', '技能名 docx-precise-edit')
+assert(typeof skill.description === 'string' && skill.description.length > 50, '技能描述来自 SKILL.md frontmatter')
+assert(typeof skill.content === 'string' && skill.content.length > 1000, '技能正文已加载')
+assert(skill.resourceBase && skill.resourceBase.kind === 'directory' && /skills[\\/]docx-precise-edit$/.test(skill.resourceBase.path), 'resourceBase 指向包内技能目录')
+assert(skill.invocation && skill.invocation.modelInvocable === true, '模型可调用')
+
+// 系统提示词段落：要求改 .docx 时先加载技能
+const policy = registeredSections.find((s) => s.name === 'research-studio/docx-editing')
+assert(!!policy, '注册了 docx 提示词段落')
+assert(/docx-precise-edit/.test(policy.text), '提示词点名了技能')
+assert(/skill/.test(policy.text) && /先调用/.test(policy.text), '提示词要求先加载技能')
+assert(typeof policy.order === 'number' && Number.isFinite(policy.order), '段落 order 有限数值')
 
 const read = await invoke('POST', '/research-studio/read', { sessionId: 's1', path: 'manuscript/a.md' })
 assert(read.status === 200 && read.body.value.text === '# 原始\n', '读取正文')
@@ -132,7 +154,11 @@ assert((asset.headers && asset.headers['x-content-type-options']) === 'nosniff',
         ? { get: () => root }
         : name === 'connection'
           ? { requestRejection: () => 403 }
-          : undefined)
+          : name === 'skills'
+            ? { register: () => () => {} }
+            : name === 'systemPrompt'
+              ? { section: () => () => {} }
+              : undefined)
   }
   apply(guardedCtx)
   const denied = await new Promise((resolvePromise) => {
