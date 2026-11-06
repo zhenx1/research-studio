@@ -322,13 +322,24 @@ assert(refreshBtn && typeof refreshBtn.props.onClick === 'function', '刷新按�
 // ── 渲染升级：公式 / 表格 / 内联 HTML ─────────────────────────────────
 const mathBlock = t.parseBlocks('$$\nE_{50}=\\frac{0.5\\sigma_1-\\sigma_0}{\\varepsilon_{a50}-\\varepsilon_{a0}}\n$$')
 assert(mathBlock.length === 1 && mathBlock[0].type === 'math', '$$ 块被识别为公式')
+// KaTeX 现在外部懒加载：未到达前公式必须由内置排版器兜底，且不出现空占位
+assert(t.hasKatex() === false, '启动时 KaTeX 未加载（外置，不再内联）')
 const mathHtml = t.renderBlock(mathBlock[0], 0, (s) => s)
 assert(mathHtml.includes('rs-math-block'), '公式块有容器 class')
-assert(mathHtml.includes('katex'), '内置 KaTeX 接管公式渲染')
+assert(mathHtml.includes('rs-tex') && !mathHtml.includes('katex'), 'KaTeX 未就绪时走内置排版器')
 assert(t.renderTex('\\frac{a}{b}').includes('rs-frac'), '回退排版器仍能画分式')
 assert(t.renderTex('\\varepsilon_{50}').includes('ε'), '回退排版器映射希腊字母')
 assert(t.renderTex('\\tau_u').includes('τ'), '回退排版器映射 \\tau')
+assert(t.vendorUrl('katex.min.js') === '/research-studio/vendor/katex.min.js', 'vendorUrl 指向 Host 的 vendor 路由')
+assert(t.vendorUrl('fonts/KaTeX_Main-Regular.woff2') === '/research-studio/vendor/fonts/KaTeX_Main-Regular.woff2', 'vendorUrl 支持 fonts 子目录')
+
+// 模拟脚本加载完成：注入一个假 KaTeX，公式应改走 KaTeX 分支
+t.setKatex({ renderToString: (src) => '<span class="katex">' + src + '</span>' })
+assert(t.hasKatex() === true, 'KaTeX 到达后标记为已加载')
 assert(t.renderMath('x', true).includes('katex'), 'renderMath 走 KaTeX 分支')
+assert(t.renderBlock(mathBlock[0], 0, (s) => s).includes('katex'), '重绘后公式块用 KaTeX')
+t.setKatex(null)
+assert(t.renderMath('x', true).includes('rs-tex'), 'KaTeX 撤走后回到内置排版器')
 
 const tbl = t.parseBlocks('| 名称 | 水分 |\n| --- | --- |\n| 无烟煤 | 10.51 |')
 assert(tbl[0].type === 'table', '表格被识别')

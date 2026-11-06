@@ -1,4 +1,4 @@
-// Host 半部的本地单测：/research-studio 的八条 exact 路由、读写、边界拒绝与并发冲突。
+// Host 半部的本地单测：/research-studio 的八条 exact 路由 + vendor 静态资源、读写、边界拒绝与并发冲突。
 // 运行：node test/host.mjs
 import {
   copyFileSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, symlinkSync
@@ -41,21 +41,24 @@ const ctx = {
 }
 apply(ctx)
 
-// ── R11-1：路由必须是八条 exact，且对外 URL 与拆分前一致 ────────────────
-assert(routes.length === 8, '注册了八条路由')
-assert(routes.every((r) => r.kind === 'exact'), '八条全部是 kind: exact')
+// ── R11-1：八条 exact 路由 + 一条 vendor 前缀路由 ──────────────────────
+const exactRoutes = routes.filter((r) => r.kind === 'exact')
+const vendorRoutes = routes.filter((r) => r.kind === 'prefix')
+assert(routes.length === 9, '注册了九条路由（八条 exact + 一条 vendor 前缀）')
+assert(exactRoutes.length === 8, '其中八条是 kind: exact')
+assert(vendorRoutes.length === 1 && vendorRoutes[0].path === '/research-studio/vendor', '唯一的前缀路由是 /research-studio/vendor')
 const EXPECTED_PATHS = [
   '/research-studio/ping',
   '/research-studio/asset',
   '/research-studio/office-view',
   '/research-studio/list',
   '/research-studio/read',
-  '/research-studio/write',
   '/research-studio/word2md',
-  '/research-studio/office'
+  '/research-studio/office',
+  '/research-studio/write'
 ]
-const paths = routes.map((r) => r.path)
-assert(EXPECTED_PATHS.every((p) => paths.includes(p)), '八条对外 URL 与拆分前完全一致')
+const paths = exactRoutes.map((r) => r.path)
+assert(EXPECTED_PATHS.every((p) => paths.includes(p)), '八条 exact 对外 URL 与拆分前完全一致')
 assert(new Set(paths).size === 8, '路径互不重复（重复注册会让载体抛错）')
 assert(routes.every((r) => typeof r.handler === 'function'), '每条路由都带 handler')
 
@@ -396,7 +399,7 @@ if (view.status === 200) {
               : undefined)
   }
   apply(guardedCtx)
-  assert(guardedRoutes.length === 8 && guardedRoutes.every((r) => r.kind === 'exact'), '第二套宿主同样注册八条 exact 路由')
+  assert(guardedRoutes.filter((r) => r.kind === 'exact').length === 8 && guardedRoutes.length === 9, '第二套宿主同样注册八条 exact + vendor 前缀')
   const denied = await invoke('POST', '/research-studio/read', {}, guardedRoutes)
   assert(denied.status === 403, 'Connection 拒绝时路由直接 403')
   const deniedGet = await invoke('GET', '/research-studio/ping', undefined, guardedRoutes)
@@ -450,6 +453,30 @@ if (view.status === 200) {
   const pingEnv = await invoke('GET', '/research-studio/ping', undefined, cfgRoutes)
   assert(pingEnv.body.value.limits.previewBytes === 3 * MB, '未配置时回落到环境变量（RS_MAX_PREVIEW_MB=3）')
   delete process.env.RS_MAX_PREVIEW_MB
+}
+
+// ── vendor 静态资源：KaTeX 外部懒加载（R10）────────────────────────────
+{
+  const js = await invoke('GET', '/research-studio/vendor/katex.min.js')
+  assert(js.status === 200, 'vendor 提供 katex.min.js')
+  assert(/javascript/.test(String(js.headers['content-type'])), 'katex.min.js 的 content-type 正确')
+  assert(/immutable/.test(String(js.headers['cache-control'])), 'vendor 资源可长缓存（immutable）')
+  assert(String(js.body).length > 100000, 'katex.min.js 内容是完整库（>100 KB）')
+
+  const css = await invoke('GET', '/research-studio/vendor/katex.min.css')
+  assert(css.status === 200 && /text\/css/.test(String(css.headers['content-type'])), 'vendor 提供 katex.min.css')
+
+  const font = await invoke('GET', '/research-studio/vendor/fonts/KaTeX_Main-Regular.woff2')
+  assert(font.status === 200 && /woff2/.test(String(font.headers['content-type'])), 'vendor 提供 woff2 字体')
+
+  const missing = await invoke('GET', '/research-studio/vendor/nope.js')
+  assert(missing.status === 404, '白名单外的文件 404')
+
+  const badFont = await invoke('GET', '/research-studio/vendor/fonts/evil.js')
+  assert(badFont.status === 404, 'fonts/ 下非 woff2 被拒绝')
+
+  const traversal = await invoke('GET', '/research-studio/vendor/%2e%2e%2flib%2findex.js')
+  assert(traversal.status === 404 || traversal.status === 403, '编码后的路径穿越被拒绝')
 }
 
 console.log('\n全部通过。')

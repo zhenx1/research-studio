@@ -1,83 +1,56 @@
-// 把 vendor/katex 打进 lib/client.js 的标记区。
-// 运行：node scripts/vendor-katex.mjs
+// KaTeX 外置的守卫检查（R10）。
 //
-// lib/client.js 里有两处标记：
-//   // <<<KATEX_JS>>>   ... 生成物 ...
-//   // <<<END_KATEX_JS>>>
-//   // <<<KATEX_CSS>>>  ... 生成物（含 base64 字体）...
-//   // <<<END_KATEX_CSS>>>
-// 本脚本只重写标记之间的内容，其余代码保持手写不动。
-import { readFileSync, writeFileSync, statSync, readdirSync } from 'node:fs'
+// 以前这个脚本把 vendor/katex 打进 lib/client.js；现在 KaTeX 由 Host 的
+// `/research-studio/vendor/*` 路由懒加载，内联载荷必须**不存在**。
+// 这个脚本保证三件事，任何一条不满足就退出 1：
+//   1. vendor/katex 下 js / css / 字体齐全（Host 路由要读它们）；
+//   2. lib/client.js 里没有内联载荷残留（标记区或 katex 源码）；
+//   3. lib/client.js 体积仍在预算内（外置后应 < 200 KB）。
+//
+// 运行：node scripts/vendor-katex.mjs
+
+import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const katexDir = join(root, 'vendor', 'katex')
+const clientFile = join(root, 'lib', 'client.js')
+const SIZE_BUDGET_KB = 200
 
-// ── 1. JS：包进独立作用域，避免污染我们自己的 module/exports ──
-const katexJs = readFileSync(join(katexDir, 'katex.min.js'), 'utf8')
-const jsBlock = [
-  '// <<<KATEX_JS>>>',
-  '// 生成物，勿手改（scripts/vendor-katex.mjs）。',
-  'var katex = (function () {',
-  '  var module = { exports: {} }',
-  '  var exports = module.exports',
-  katexJs,
-  '  return module.exports && module.exports.renderToString ? module.exports : (module.exports.default || module.exports)',
-  '})()',
-  '// <<<END_KATEX_JS>>>'
-].join('\n')
+const problems = []
+const notes = []
 
-// ── 2. CSS：把 @font-face 的 src 换成 base64 woff2，丢掉 woff/ttf 回退 ──
+for (const name of ['katex.min.js', 'katex.min.css']) {
+  const file = join(katexDir, name)
+  if (!existsSync(file)) problems.push('缺少 ' + name)
+  else notes.push(name + ' = ' + Math.round(statSync(file).size / 1024) + ' KB')
+}
+
 const fontDir = join(katexDir, 'fonts')
-const fontCache = new Map()
-function dataUri(name) {
-  if (fontCache.has(name)) return fontCache.get(name)
-  const buf = readFileSync(join(fontDir, name))
-  const uri = 'data:font/woff2;base64,' + buf.toString('base64')
-  fontCache.set(name, uri)
-  return uri
+const fonts = existsSync(fontDir) ? readdirSync(fontDir).filter((f) => f.endsWith('.woff2')) : []
+if (fonts.length === 0) problems.push('缺少 vendor/katex/fonts/*.woff2')
+else notes.push('字体 ' + fonts.length + ' 个')
+
+const source = readFileSync(clientFile, 'utf8')
+if (source.includes('<<<KATEX_JS>>>') || source.includes('<<<KATEX_CSS>>>')) {
+  problems.push('lib/client.js 里仍有内联标记区（<<<KATEX_JS>>> / <<<KATEX_CSS>>>）')
+}
+if (/var katex = \(function \(\) \{[\s\S]{0,4000}?renderToString/.test(source)) {
+  problems.push('lib/client.js 里仍有内联的 KaTeX 源码')
+}
+if (/base64,d09GMgABAAAA/.test(source)) {
+  problems.push('lib/client.js 里仍有 base64 字体（KaTeX CSS 内联）')
 }
 
-let css = readFileSync(join(katexDir, 'katex.min.css'), 'utf8')
-let replaced = 0
-css = css.replace(/src:(url\([^)]*\))([^;]*)(;?)/g, (whole) => {
-  const match = /url\(([^)]*\.woff2)\)/.exec(whole)
-  if (!match) return whole
-  const name = match[1].replace(/^["']?fonts\//, '').replace(/["']?\)?$/, '').replace(/^["']|["']$/g, '')
-  try {
-    replaced += 1
-    return 'src:url(' + dataUri(name) + ') format("woff2")'
-  } catch {
-    return whole
-  }
-})
+const sizeKb = Math.round(statSync(clientFile).size / 1024)
+notes.push('lib/client.js = ' + sizeKb + ' KB')
+if (sizeKb > SIZE_BUDGET_KB) problems.push('lib/client.js 超过预算 ' + SIZE_BUDGET_KB + ' KB（当前 ' + sizeKb + ' KB）')
 
-const cssBlock = [
-  '// <<<KATEX_CSS>>>',
-  '// 生成物，勿手改（scripts/vendor-katex.mjs）。',
-  'var KATEX_CSS = ' + JSON.stringify(css),
-  '// <<<END_KATEX_CSS>>>'
-].join('\n')
-
-// ── 3. 写回 ──
-const target = join(root, 'lib', 'client.js')
-let source = readFileSync(target, 'utf8')
-const before = source.length
-
-function replaceRegion(text, startMark, endMark, block) {
-  const start = text.indexOf(startMark)
-  const end = text.indexOf(endMark)
-  if (start < 0 || end < 0) throw new Error('标记缺失: ' + startMark)
-  return text.slice(0, start) + block + text.slice(end + endMark.length)
+console.log('[katex-guard] ' + notes.join(' · '))
+if (problems.length) {
+  for (const p of problems) console.error('  ✗ ' + p)
+  process.exitCode = 1
+} else {
+  console.log('[katex-guard] 通过：KaTeX 已外置，载荷由 Host 的 /research-studio/vendor/* 提供')
 }
-
-source = replaceRegion(source, '// <<<KATEX_JS>>>', '// <<<END_KATEX_JS>>>', jsBlock)
-source = replaceRegion(source, '// <<<KATEX_CSS>>>', '// <<<END_KATEX_CSS>>>', cssBlock)
-writeFileSync(target, source, 'utf8')
-
-console.log('katex.js 注入:', Math.round(katexJs.length / 1024), 'KB')
-console.log('字体内联:', replaced, '个 @font-face')
-console.log('css 体积:', Math.round(css.length / 1024), 'KB（base64 后）')
-console.log('lib/client.js:', Math.round(before / 1024), 'KB →', Math.round(statSync(target).size / 1024), 'KB')
-console.log('字体文件数:', readdirSync(fontDir).filter((f) => f.endsWith('.woff2')).length)
