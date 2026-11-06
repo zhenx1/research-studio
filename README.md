@@ -27,21 +27,28 @@ profile 的 `dsh.profile.patchReload: live` 会让插件随改动重载；**`pac
 ## 目录
 
 ```
-lib/index.js          Host 半部：/research-studio 前缀路由（读、写、列出、转换、Office 预览）
-                      + 技能注册（ctx.skills.register）+ docx 编辑提示词段落（ctx.systemPrompt.section）
-lib/client.js         Client 半部：__ModuleLoader__ 懒工厂，注册右侧栏页签与写作台 UI
-lib/ooxml.js          docx / xlsx / pptx → 简化 HTML（无第三方依赖）
+src/client/           客户端源码（构建源，别再直接改 lib/client.js）
+  index.js            入口：__ModuleLoader__ 注册 + 装配（≈9 KB）
+  10-katex.js         KaTeX 外部懒加载
+  20-styles.js        组件样式（CSS 字符串 + ensureStyle）
+  30-markdown.js      Markdown 解析/渲染/序列化 + 轻量 TeX + HTML 白名单清洗
+  40-data.js          容忍降级的 call() 与变更流
+  50-bridge.js        按会话界面状态、引用到对话、卡片桥（含来源校验）
+  60-studio.js        写作台组件（文件树 / 文档视图 / 工具条）
+  70-settings.js      设置页（Config 表单）
+lib/client.js         构建产物：npm run build:client（零依赖拼接，见 scripts/build-client.mjs）
+lib/index.js          Host 半部：8 条 exact 路由 + vendor 静态资源 + 技能/提示词注册
+lib/ooxml.js          docx / xlsx / pptx → HTML（输出经 sanitizeHtml 清洗）
 lib/types/index.d.ts  对外契约的声明文件
-lib/skills/           随包技能两个：thesis-writing（论文写作规范 + 写作台引用改稿协议，含 references/ 与 check_style.py）
-                      + docx-precise-edit（XML 级改 .docx），注册为 runtime skill，不再拷到 ~/.dsh/skills/
+lib/skills/           随包技能两个：thesis-writing（论文写作 + 引用改稿）+ docx-precise-edit
 lib/word2md/          Word→Markdown 工具链（Python，随 Host 路由按需调用）
 locale/{zh,en}.json   插件展示元数据与界面文案
 icon.svg              插件图标
 cordis.patch.yml      bundle 层：插入插件行
-scripts/              KaTeX 注入、布局校验、死代码检查、渲染基准、官方文档镜像（fetch-docs.mjs）
+scripts/              build-client · vendor-katex(守卫) · layout-harness · lint-dead · bench-render · fetch-docs
 test/                 进程内单测（client.js 用 node:vm 加载，无需依赖）
 testdata/             测试样本：论文 docx/md、图片、旧工具链快照（不入 git，见其 README）
-docs/                 official-map.md（官方契约对照）· code-audit.md（结构审计）· ROADMAP.md
+docs/                 TASKS.md · official-map.md · code-audit.md · ROADMAP.md · proposals/
 docs/official/        官方文档站镜像（npm run docs:fetch 重建，不入 git）
 ```
 
