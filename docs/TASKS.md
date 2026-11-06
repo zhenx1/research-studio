@@ -1,4 +1,4 @@
-# 任务目标（官方文档驱动）
+﻿# 任务目标（官方文档驱动）
 
 判定标准：每一条都能指到官方文档的具体契约，并且有可执行的验证方式。序号与 [code-audit.md](code-audit.md) 的 R 编号对齐；官方原文看 `docs/official/zh/**`（本地镜像，`npm run docs:fetch` 重建）。
 
@@ -21,7 +21,7 @@
 |---|---|---|---|---|
 | R11 | Host 路由改 `kind: 'exact'` 逐条注册；`requireRoot` 中间件；`lstat` 先判 symlink；`/write` 目标类型校验；并发闸；错误不回显绝对路径 | `subsystems/web-server.md`（exact/prefix 语义、duplicate 抛错）、`subsystems/filesystem.md`（lstat 不跟随链接） | `node test/host.mjs` 全绿并新增 symlink/目录写/并发写/未注册路径断言 | host-hardening |
 | R11b | Office 预览 HTML 清洗 + 响应头 CSP | 同上 | `/office` 响应不含 `<script`，带 CSP | host-hardening |
-| C1 | `RS_MAX_*` 环境变量 → 插件 `Config`（上限用 `.volatile()` 热生效，进程路径用普通字段） | `reference/cookbook/adding-a-settings-card.md`、`reference/config-catalog.md`（`Volatile`）、`develop/basic/config.md` | 方案文档落地 → 实施后 `Config.listConfigs` 能看到 schema，`/ping` 的 `limits` 随配置变化 | config-spike（方案）→ Lead（实施） |
+| ~~C1~~ | ~~限额配置化~~ **已完成**：`Config` + `.volatile()` + 设置页 | `reference/cookbook/adding-a-settings-card.md`、`reference/config-catalog.md`、`develop/basic/config.md` | `test/host.mjs` 7 条（Config 生效/回落/热改/环境变量）+ `test/smoke.mjs` 8 条（设置页注册与渲染）；⚠️ 需重启 Harness 才在界面上出现 | ✅ 本轮 |
 
 ## ⏳ 待做（按价值排序）
 
