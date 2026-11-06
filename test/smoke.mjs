@@ -445,7 +445,12 @@ assert(mod.inject.includes('configForms'), 'inject 声明 configForms')
   walk(tree)
   assert(inputs.length === 8, '设置页渲染出 8 个输入框')
   assert(inputs.filter((i) => i.props.type === 'number').length === 5, '其中 5 个是数值上限')
-  assert(buttons.length === 1 && /保存/.test(String(buttons[0].children)), '有一个「保存」按钮')
+  assert(buttons.length === 2, '有「保存」与「恢复默认」两个按钮')
+  assert(buttons.some((b) => /保存/.test(String(b.children))), '其中一个是「保存」')
+  assert(buttons.some((b) => /恢复默认/.test(String(b.children))), '其中一个是「恢复默认」')
+  // 数值框必须预填"当前生效值"：已配置的显示配置值，未配置的显示内置默认
+  const numberValues = inputs.filter((i) => i.props.type === 'number').map((i) => String(i.props.value))
+  assert(JSON.stringify(numberValues) === JSON.stringify(['12', '12', '20', '5', '48']), '数值框预填生效值（fake 配置 readMb=5，其余默认）' + JSON.stringify(numberValues))
   assert(inputs.every((i) => i.props.disabled === false), 'writable 时输入框可编辑')
 }
 
