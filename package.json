@@ -1,4 +1,4 @@
-﻿{
+{
   "name": "dsh-research-studio",
   "version": "0.2.0",
   "description": "写作 Studio：在右侧栏加一个可编辑、可引用到对话、可接受 AI 改稿的 Markdown 写作台，并自带 Word→Markdown 工具链。",

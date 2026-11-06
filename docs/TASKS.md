@@ -1,4 +1,4 @@
-﻿# 任务目标（官方文档驱动）
+# 任务目标（官方文档驱动）
 
 判定标准：每一条都能指到官方文档的具体契约，并且有可执行的验证方式。序号与 [code-audit.md](code-audit.md) 的 R 编号对齐；官方原文看 `docs/official/zh/**`（本地镜像，`npm run docs:fetch` 重建）。
 
