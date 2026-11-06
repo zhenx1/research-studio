@@ -71,21 +71,34 @@ function invoke(method, pathname, body) {
 const ping = await invoke('GET', '/research-studio/ping')
 assert(ping.status === 200 && ping.body.value.ready === true, 'ping 就绪')
 
-// 技能注册：docx-precise-edit 必须是 runtime skill（不是拷到 ~/.dsh/skills）
-const skill = registeredSkills[0]
-assert(!!skill, '注册了随包技能')
-assert(skill.name === 'docx-precise-edit', '技能名 docx-precise-edit')
-assert(typeof skill.description === 'string' && skill.description.length > 50, '技能描述来自 SKILL.md frontmatter')
-assert(typeof skill.content === 'string' && skill.content.length > 1000, '技能正文已加载')
-assert(skill.resourceBase && skill.resourceBase.kind === 'directory' && /skills[\\/]docx-precise-edit$/.test(skill.resourceBase.path), 'resourceBase 指向包内技能目录')
-assert(skill.invocation && skill.invocation.modelInvocable === true, '模型可调用')
+// 技能注册：两个随包技能都必须是 runtime skill（不是拷到 ~/.dsh/skills）
+assert(registeredSkills.length === 2, '注册了两个随包技能')
+const byName = Object.fromEntries(registeredSkills.map((s) => [s.name, s]))
+const skill = byName['docx-precise-edit']
+assert(!!skill, '技能 docx-precise-edit')
+assert(typeof skill.description === 'string' && skill.description.length > 50, 'docx 描述来自 SKILL.md frontmatter')
+assert(typeof skill.content === 'string' && skill.content.length > 1000, 'docx 正文已加载')
+assert(skill.resourceBase && skill.resourceBase.kind === 'directory' && /skills[\\/]docx-precise-edit$/.test(skill.resourceBase.path), 'docx resourceBase 指向包内技能目录')
+assert(skill.invocation && skill.invocation.modelInvocable === true, 'docx 模型可调用')
 
-// 系统提示词段落：要求改 .docx 时先加载技能
+const quoted = byName['quoted-revision']
+assert(!!quoted, '技能 quoted-revision')
+assert(/来源/.test(quoted.description), 'quoted 描述点明「来源：文件:行号」锚点')
+assert(typeof quoted.content === 'string' && quoted.content.length > 2000, 'quoted 正文已加载')
+assert(/skills[\\/]quoted-revision$/.test(quoted.resourceBase.path), 'quoted resourceBase 指向包内技能目录')
+
+// 系统提示词段落：两个技能各有一条"先加载"的硬约束
 const policy = registeredSections.find((s) => s.name === 'research-studio/docx-editing')
 assert(!!policy, '注册了 docx 提示词段落')
-assert(/docx-precise-edit/.test(policy.text), '提示词点名了技能')
-assert(/skill/.test(policy.text) && /先调用/.test(policy.text), '提示词要求先加载技能')
-assert(typeof policy.order === 'number' && Number.isFinite(policy.order), '段落 order 有限数值')
+assert(/docx-precise-edit/.test(policy.text), 'docx 提示词点名了技能')
+assert(/skill/.test(policy.text) && /先调用/.test(policy.text), 'docx 提示词要求先加载技能')
+assert(typeof policy.order === 'number' && Number.isFinite(policy.order), 'docx 段落 order 有限数值')
+
+const quotedPolicy = registeredSections.find((s) => s.name === 'research-studio/quoted-revision')
+assert(!!quotedPolicy, '注册了 quoted-revision 提示词段落')
+assert(/quoted-revision/.test(quotedPolicy.text), 'quoted 提示词点名了技能')
+assert(/来源/.test(quotedPolicy.text), 'quoted 提示词写明触发锚点')
+assert(typeof quotedPolicy.order === 'number' && Number.isFinite(quotedPolicy.order), 'quoted 段落 order 有限数值')
 
 const read = await invoke('POST', '/research-studio/read', { sessionId: 's1', path: 'manuscript/a.md' })
 assert(read.status === 200 && read.body.value.text === '# 原始\n', '读取正文')

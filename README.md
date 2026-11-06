@@ -32,7 +32,8 @@ lib/index.js          Host 半部：/research-studio 前缀路由（读、写、
 lib/client.js         Client 半部：__ModuleLoader__ 懒工厂，注册右侧栏页签与写作台 UI
 lib/ooxml.js          docx / xlsx / pptx → 简化 HTML（无第三方依赖）
 lib/types/index.d.ts  对外契约的声明文件
-lib/skills/           随包技能 docx-precise-edit（注册为 runtime skill，不再拷到 ~/.dsh/skills/）
+lib/skills/           随包技能两个：docx-precise-edit（XML 级改 .docx）+ quoted-revision（按「来源：文件:行号」引用改稿），
+                      注册为 runtime skill，不再拷到 ~/.dsh/skills/
 lib/word2md/          Word→Markdown 工具链（Python，随 Host 路由按需调用）
 locale/{zh,en}.json   插件展示元数据与界面文案
 icon.svg              插件图标

@@ -58,9 +58,17 @@
 官方二分：**上限值**用 `.volatile()`（原地热改，`config.x.get()` + `loader/volatile-update`），**进程路径**（`RS_PYTHON`、`OFFICECLI_BIN`）用普通字段（改则重启）。再 `ctx.settings.configure({ auto: true })` 让官方设置页自动出表单，不必自造 UI。
 验证：设置页改上限后 `/ping` 的 `limits` 立即变；改 python 路径后插件重启生效。
 
-### skills 注册：拷 home → `ctx.skills.register()`
-现在启动时把 `lib/skills/docx-precise-edit` 拷进 `~/.dsh/skills/`，落地来源是 `user-dsh`（rank 400），会和用户自己的同名 skill 抢位，卸载后残留。官方做法是在 `apply` 的 `ctx.effect` 内 `ctx.skills.register({ resourceBase: { kind: 'directory' } })`，返回 disposer，随卸载回滚并落在调用方 scope 层。
-验证：禁用插件后技能从工具面消失；`ls ~/.dsh/skills` 不再有该目录。
+### skills 注册：拷 home → `ctx.skills.register()` ✅（本轮完成，且扩到两个技能）
+现在启动时把 `lib/skills/` 下的技能**逐个注册为 runtime skill**（`source: bundled`、`resourceBase` 指向包内目录、随 `ctx.effect` 卸载回滚），不再复制到 `~/.dsh/skills/`（那里属于 `user-dsh` rank 400，会和用户自己的同名 skill 抢位、卸载后残留）。
+
+随包技能两个：
+- `docx-precise-edit` —— 改既有 .docx 的正文/表格/MathType 公式（XML 级精改 + 审计）
+- `quoted-revision` —— 用户从写作台划选引用（`来源：文件.md:行号`）后的三段式改稿
+
+另外在 `ctx.systemPrompt.section()` 里注册了两条硬约束（`research-studio/docx-editing` order 460、`research-studio/quoted-revision` order 470），确保"该加载技能的时候真的先加载"，而不是只靠 description 这个候选信号。
+
+验证：`node test/host.mjs` 断言两个技能都注册、`resourceBase` 指向包内目录、两条提示词段落都点名了技能名。
+遗留：`~/.dsh/skills/` 里的同名副本重启后会被 runtime 注册遮蔽，可手删；`lib/skills` 与仓库根 `docx-precise-edit/` 仍是两份（根那份是工作区里给审计脚本用的路径，暂不动）。
 
 ## 第 3 层：结构性，按收益排序
 
