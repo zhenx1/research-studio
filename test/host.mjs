@@ -403,4 +403,50 @@ if (view.status === 200) {
   assert(deniedGet.status === 403, 'GET 路由同样先过 Connection 策略')
 }
 
+// ── Config：限额走「配置 → 环境变量 → 内置默认」三级链，且改值即时生效 ──
+{
+  // volatile 字段是稳定引用，值由 Loader 提交；这里用可变 holder 模拟一次热更新
+  let readMb = 5
+  const readField = { get: () => readMb }
+  let editMb = 7
+  const editField = { get: () => editMb }
+
+  const cfgRoutes = []
+  const cfgCtx = {
+    webServer: { register: (r) => { cfgRoutes.push(r); return () => {} } },
+    effect: (fn) => { fn() },
+    on: () => () => {},
+    get: (name) => (name === 'agents'
+      ? { get: (id) => (id === 's1' ? { session: { id: 's1' } } : undefined) }
+      : name === 'workingDirectory'
+        ? { get: () => root }
+        : name === 'skills'
+          ? { register: () => () => {} }
+          : name === 'systemPrompt'
+            ? { section: () => () => {} }
+            : undefined)
+  }
+  apply(cfgCtx, { limits: { readMb: readField, editMb: editField }, processes: {} })
+
+  const pingCfg = await invoke('GET', '/research-studio/ping', undefined, cfgRoutes)
+  assert(pingCfg.status === 200, '带 Config 的宿主 ping 正常')
+  const MB = 1024 * 1024
+  assert(pingCfg.body.value.limits.readBytes === 5 * MB, 'Config.readMb 生效（5 MB）')
+  assert(pingCfg.body.value.limits.editBytes === 7 * MB, 'Config.editMb 生效（7 MB）')
+  assert(pingCfg.body.value.limits.bodyBytes === 20 * MB, '未配置的字段回落内置默认（20 MB）')
+
+  // 模拟 loader/volatile-update 之后的第二次读取：不重启插件也应该看到新值
+  readMb = 9
+  editMb = 11
+  const pingAgain = await invoke('GET', '/research-studio/ping', undefined, cfgRoutes)
+  assert(pingAgain.body.value.limits.readBytes === 9 * MB, 'volatile 改值后立即生效（readMb 9 MB）')
+  assert(pingAgain.body.value.limits.editBytes === 11 * MB, 'volatile 改值后立即生效（editMb 11 MB）')
+
+  // 环境变量优先级低于 Config、高于内置默认
+  process.env.RS_MAX_PREVIEW_MB = '3'
+  const pingEnv = await invoke('GET', '/research-studio/ping', undefined, cfgRoutes)
+  assert(pingEnv.body.value.limits.previewBytes === 3 * MB, '未配置时回落到环境变量（RS_MAX_PREVIEW_MB=3）')
+  delete process.env.RS_MAX_PREVIEW_MB
+}
+
 console.log('\n全部通过。')

@@ -18,8 +18,31 @@ export declare const inject: readonly string[]
 /**
  * Host 半部：在 `/research-studio` 前缀下注册读写与转换路由。
  * @param ctx - 携带 `webServer` 的 Cordis 上下文。
+ * @param config - Loader 校验后的插件配置；volatile 字段是稳定引用，用 `.get()` 读。
  */
-export declare function apply(ctx: import('@deepseek-ai/cordis').Context): void
+export declare function apply(
+  ctx: import('@deepseek-ai/cordis').Context,
+  config?: Config
+): void
+
+/** 插件配置（Loader 校验后的运行时值）。 */
+export interface Config {
+  limits?: {
+    editMb?: import('@deepseek-ai/cordis').Volatile<number | undefined>
+    previewMb?: import('@deepseek-ai/cordis').Volatile<number | undefined>
+    bodyMb?: import('@deepseek-ai/cordis').Volatile<number | undefined>
+    readMb?: import('@deepseek-ai/cordis').Volatile<number | undefined>
+    officeMb?: import('@deepseek-ai/cordis').Volatile<number | undefined>
+  }
+  processes?: {
+    pythonPath?: import('@deepseek-ai/cordis').Volatile<string>
+    officecliBin?: import('@deepseek-ai/cordis').Volatile<string>
+    word2mdDir?: import('@deepseek-ai/cordis').Volatile<string>
+  }
+}
+
+/** Loader 校验插件的 config 时使用的 schema。 */
+export declare const Config: unknown
 
 /** Client 半部暴露的服务名，供 `dsh.client.inject` 与调试对照。 */
 export declare const CLIENT_SERVICES: readonly [
