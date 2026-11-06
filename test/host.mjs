@@ -1,10 +1,16 @@
-// Host 半部的本地单测：/research-studio 路由的读、写、越界拒绝与并发冲突。
+// Host 半部的本地单测：/research-studio 的八条 exact 路由、读写、边界拒绝与并发冲突。
 // 运行：node test/host.mjs
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync } from 'node:fs'
+import {
+  copyFileSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, symlinkSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const { apply } = await import('../lib/index.js')
+const { sanitizeHtml } = await import('../lib/ooxml.js')
+
+const REPO = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 const assert = (cond, message) => {
   if (!cond) throw new Error('FAIL: ' + message)
@@ -17,11 +23,11 @@ mkdirSync(join(root, 'manuscript'), { recursive: true })
 writeFileSync(join(root, 'manuscript', 'a.md'), '# 原始\n', 'utf8')
 writeFileSync(join(root, 'secret.txt'), 'outside', 'utf8')
 
-let route = null
+const routes = []
 const registeredSkills = []
 const registeredSections = []
 const ctx = {
-  webServer: { register: (r) => { route = r; return () => {} } },
+  webServer: { register: (r) => { routes.push(r); return () => {} } },
   effect: (fn) => { fn() },
   get: (name) => (name === 'agents'
     ? { get: (id) => (id === 's1' ? { session: { id: 's1' } } : undefined) }
@@ -34,11 +40,46 @@ const ctx = {
           : undefined)
 }
 apply(ctx)
-assert(route !== null, '注册了路由')
-assert(route.kind === 'prefix' && route.path === '/research-studio', '路由前缀 /research-studio')
+
+// ── R11-1：路由必须是八条 exact，且对外 URL 与拆分前一致 ────────────────
+assert(routes.length === 8, '注册了八条路由')
+assert(routes.every((r) => r.kind === 'exact'), '八条全部是 kind: exact')
+const EXPECTED_PATHS = [
+  '/research-studio/ping',
+  '/research-studio/asset',
+  '/research-studio/office-view',
+  '/research-studio/list',
+  '/research-studio/read',
+  '/research-studio/write',
+  '/research-studio/word2md',
+  '/research-studio/office'
+]
+const paths = routes.map((r) => r.path)
+assert(EXPECTED_PATHS.every((p) => paths.includes(p)), '八条对外 URL 与拆分前完全一致')
+assert(new Set(paths).size === 8, '路径互不重复（重复注册会让载体抛错）')
+assert(routes.every((r) => typeof r.handler === 'function'), '每条路由都带 handler')
+
+// 极简载体：先查 exact 表，再取最长前缀，最后落到回退（与官方匹配顺序一致）。
+function dispatch(pathname, table = routes) {
+  const path = new URL(pathname, 'http://localhost').pathname
+  for (const r of table) if (r.kind === 'exact' && r.path === path) return r
+  let best = null
+  for (const r of table) {
+    if (r.kind !== 'prefix') continue
+    if (path === r.path || path.startsWith(r.path + '/')) {
+      if (!best || r.path.length > best.path.length) best = r
+    }
+  }
+  return best
+}
 
 // 极简 req/res 桩
-function invoke(method, pathname, body) {
+function invoke(method, pathname, body, table = routes) {
+  const matched = dispatch(pathname, table)
+  if (!matched) {
+    // 本插件没有认领这条路径：由载体的回退应答（这里用一个可识别的标记模拟）。
+    return Promise.resolve({ status: 404, headers: { 'x-served-by': 'fallback' }, body: '' })
+  }
   return new Promise((resolvePromise) => {
     const payload = body === undefined ? '' : JSON.stringify(body)
     const req = {
@@ -64,7 +105,7 @@ function invoke(method, pathname, body) {
         resolvePromise({ status: this.statusCode, headers: this.headers, body: parsed })
       }
     }
-    void route.handler(req, res)
+    void matched.handler(req, res)
   })
 }
 
@@ -101,6 +142,20 @@ assert(/thesis-writing/.test(thesisPolicy.text), 'thesis 提示词点名了技�
 assert(/来源/.test(thesisPolicy.text) && /润色|章节小结/.test(thesisPolicy.text), 'thesis 提示词覆盖引用改稿与正文写作两类触发')
 assert(typeof thesisPolicy.order === 'number' && Number.isFinite(thesisPolicy.order), 'thesis 段落 order 有限数值')
 
+// ── R11-1：未命中的路径不由本插件应答，方法不匹配给 405 ─────────────────
+assert(dispatch('/research-studio/nope') === null, '未注册路径在精确表里没有对应项')
+assert(dispatch('/research-studio') === null, '前缀本身也不再被认领（没有 prefix 路由）')
+const nope = await invoke('GET', '/research-studio/nope')
+assert(nope.status === 404 && nope.headers['x-served-by'] === 'fallback', '未注册路径落到载体回退，不是本插件答的 404')
+assert(!/not-found.*unknown research-studio route/s.test(readFileSync(join(REPO, 'lib', 'index.js'), 'utf8')), '路由兜底的 not-found 分支已删除')
+
+const wrongRead = await invoke('GET', '/research-studio/read')
+assert(wrongRead.status === 405, 'GET /read → 405')
+assert(wrongRead.headers && wrongRead.headers.allow === 'POST', '405 带 allow: POST')
+const wrongPing = await invoke('POST', '/research-studio/ping', {})
+assert(wrongPing.status === 405 && wrongPing.headers.allow === 'GET', 'POST /ping → 405 且 allow: GET')
+
+// ── 读写主流程 ─────────────────────────────────────────────────────────
 const read = await invoke('POST', '/research-studio/read', { sessionId: 's1', path: 'manuscript/a.md' })
 assert(read.status === 200 && read.body.value.text === '# 原始\n', '读取正文')
 const hash = read.body.value.hash
@@ -132,11 +187,13 @@ assert(readFileSync(join(root, 'manuscript', 'a.md'), 'utf8') === '# 再改\n', 
 
 const escape1 = await invoke('POST', '/research-studio/read', { sessionId: 's1', path: '../outside.md' })
 assert(escape1.status === 403, '../ 越界被拒绝')
+assert(!JSON.stringify(escape1.body).includes(root), '越界拒绝不回显工作区绝对路径（S6）')
 const escape2 = await invoke('POST', '/research-studio/read', { sessionId: 's1', path: join(root, 'secret.txt') })
 assert(escape2.status === 403, '绝对路径被拒绝')
 
 const missing = await invoke('POST', '/research-studio/read', { sessionId: 's1', path: 'nope.md' })
 assert(missing.status === 500, '不存在的文件报错而不是崩')
+assert(!JSON.stringify(missing.body).includes(root), '内部错误也不回显工作区绝对路径（S6）')
 
 const noRoot = await invoke('POST', '/research-studio/read', { sessionId: 'unknown', path: 'a.md' })
 assert(noRoot.status === 400 && noRoot.body.error.code === 'no-root', '无根目录的会话被拒绝')
@@ -156,11 +213,175 @@ assert(asset.status === 200, '/asset 能取工作区资源')
 assert(/sandbox/.test((asset.headers && asset.headers['content-security-policy']) || ''), '/asset 带 CSP sandbox')
 assert((asset.headers && asset.headers['x-content-type-options']) === 'nosniff', '/asset 带 nosniff')
 
-// 回归：Connection 一旦给出拒绝，路由在碰文件系统之前就停。
+// ── R11-3：写目标校验 ──────────────────────────────────────────────────
+const writeDir = await invoke('POST', '/research-studio/write', { sessionId: 's1', path: 'manuscript', content: 'x' })
+assert(writeDir.status === 400 || writeDir.status === 403, '/write 写目录被拒绝（400/403）')
+assert(writeDir.body && writeDir.body.error && writeDir.body.error.code === 'not-a-file', '写目录的机器码是 not-a-file')
+
+const writeRoot = await invoke('POST', '/research-studio/write', { sessionId: 's1', path: '', content: 'x' })
+assert(writeRoot.status === 400 || writeRoot.status === 403, '/write 写工作区根被拒绝')
+
+const writeBak = await invoke('POST', '/research-studio/write', {
+  sessionId: 's1', path: 'manuscript/a.md.bak', content: 'x'
+})
+assert(writeBak.status === 403 && writeBak.body.error.code === 'reserved-path', '不许把 .bak 当写目标')
+
+const writeTmp = await invoke('POST', '/research-studio/write', {
+  sessionId: 's1', path: 'manuscript/a.md.tmp-1', content: 'x'
+})
+assert(writeTmp.status === 403 && writeTmp.body.error.code === 'reserved-path', '不许把 .tmp- 当写目标')
+
+if (process.platform === 'win32') {
+  // NTFS 备用数据流是同一份内容的别名：换写法不能绕过写闸。
+  const ads = await invoke('POST', '/research-studio/write', {
+    sessionId: 's1', path: 'manuscript/a.md::$DATA', content: '# pwn\n'
+  })
+  assert(ads.status === 403, 'Windows 的 a.md::$DATA 别名被拒绝')
+  assert(readFileSync(join(root, 'manuscript', 'a.md'), 'utf8') === '# 再改\n', '内容没有被 ADS 改写')
+} else {
+  console.log('  SKIP ADS 用例（仅 Windows）')
+}
+
+// ── R11-2：symlink 越界（Windows 用 junction，做不到就 SKIP） ───────────
+const outside = realpathSync(mkdtempSync(join(tmpdir(), 'rs-out-')))
+writeFileSync(join(outside, 'leak.md'), '# leak\n', 'utf8')
+
+let dirLink = true
+try {
+  symlinkSync(outside, join(root, 'link'), 'junction')
+} catch {
+  dirLink = false
+}
+if (dirLink) {
+  const viaLink = await invoke('POST', '/research-studio/read', { sessionId: 's1', path: 'link/leak.md' })
+  assert(viaLink.status === 403 && viaLink.body.error.code === 'symlink', 'symlink 目录越界 → 403 symlink')
+  assert(!JSON.stringify(viaLink.body).includes(outside), 'symlink 拒绝不回显目标绝对路径（S6）')
+  const assetViaLink = await invoke('GET', '/research-studio/asset?sessionId=s1&path=' + encodeURIComponent('link/leak.md'))
+  assert(assetViaLink.status === 403, '/asset 走同一道边界，链接同样被拒')
+} else {
+  console.log('  SKIP symlink 目录越界用例（本机不允许创建 junction）')
+}
+
+let fileLink = true
+try {
+  symlinkSync(join(outside, 'leak.md'), join(root, 'ghost.md'), 'file')
+} catch {
+  fileLink = false
+}
+if (fileLink) {
+  const ghostRead = await invoke('POST', '/research-studio/read', { sessionId: 's1', path: 'ghost.md' })
+  assert(ghostRead.status === 403 && ghostRead.body.error.code === 'symlink', '文件本身是 symlink → 403')
+  const ghostWrite = await invoke('POST', '/research-studio/write', {
+    sessionId: 's1', path: 'ghost.md', content: '# overwrite\n'
+  })
+  assert(ghostWrite.status === 403 && ghostWrite.body.error.code === 'symlink', '/write 拒绝经由 symlink 落盘')
+  assert(readFileSync(join(outside, 'leak.md'), 'utf8') === '# leak\n', '链接目标没有被改写')
+} else {
+  console.log('  SKIP symlink 文件用例（本机不允许创建文件符号链接）')
+}
+
+// ── R11-3：同一路径并发写，只有一个成功 ─────────────────────────────────
+writeFileSync(join(root, 'manuscript', 'race.md'), '# v1\n', 'utf8')
+const raceRead = await invoke('POST', '/research-studio/read', { sessionId: 's1', path: 'manuscript/race.md' })
+const raceBase = raceRead.body.value.hash
+const [raceA, raceB] = await Promise.all([
+  invoke('POST', '/research-studio/write', {
+    sessionId: 's1', path: 'manuscript/race.md', content: '# v2\n', baseHash: raceBase
+  }),
+  invoke('POST', '/research-studio/write', {
+    sessionId: 's1', path: 'manuscript/race.md', content: '# v3\n', baseHash: raceBase
+  })
+])
+const raceCodes = [raceA.status, raceB.status].sort()
+assert(raceCodes[0] === 200 && raceCodes[1] === 409, '并发两次写同一文件：一个 200、一个 409')
+assert(/(# v2\n|# v3\n)/.test(readFileSync(join(root, 'manuscript', 'race.md'), 'utf8')), '落盘内容来自成功的那一次')
+
+// ── R11-4：Office 预览隔离 ────────────────────────────────────────────
+const dirty = [
+  '<p onclick="alert(1)">a</p>',
+  '<script>alert(1)</script>',
+  '<iframe src="https://evil.example/x"></iframe>',
+  '<object data="x.swf"></object>',
+  '<a href="javascript:alert(1)">b</a>',
+  '<img src="data:text/html,<script>1</script>">'
+].join('')
+const clean = sanitizeHtml(dirty)
+assert(!/<script/i.test(clean), '清洗掉 <script>')
+assert(!/<iframe/i.test(clean), '清洗掉 <iframe>')
+assert(!/<object/i.test(clean), '清洗掉 <object>')
+assert(!/onclick/i.test(clean), '清洗掉 on* 事件属性')
+assert(!/javascript:/i.test(clean), '清洗掉 javascript: 链接')
+assert(!/data:text\/html/i.test(clean), '清洗掉 data:text/html 链接')
+assert(/<p>a<\/p>/.test(clean), '正常文本保留')
+
+copyFileSync(join(REPO, 'testdata', 'legacy-word-to-md', '文件', '5.1测试.docx'), join(root, 'manuscript', 'sample.docx'))
+const office = await invoke('POST', '/research-studio/office', { sessionId: 's1', path: 'manuscript/sample.docx' })
+assert(office.status === 200, '/office 能把 docx 转成 HTML')
+const officeCsp = (office.headers && office.headers['content-security-policy']) || ''
+assert(officeCsp.length > 0 && /default-src 'none'/.test(officeCsp), '/office 响应带 CSP（default-src none）')
+assert((office.headers && office.headers['x-content-type-options']) === 'nosniff', '/office 响应带 nosniff')
+assert(typeof office.body.value.html === 'string' && office.body.value.html.length > 0, '/office 返回非空 html')
+assert(/<(p|h[1-6])\b/.test(office.body.value.html), '清洗后段落/标题仍在（不是把内容一起删掉）')
+assert(!/<script/i.test(office.body.value.html), '/office 返回的 html 不含 <script')
+
+// ── R11-2：ctx.fs 可用时优先用它的 lstat / contains（不依赖 OS 能否建链接） ──
 {
-  let guardedRoute = null
+  const fsRoutes = []
+  const ghostPath = join(root, 'ghost.md')
+  const fsCtx = (overrides = {}) => ({
+    webServer: { register: (r) => { fsRoutes.push(r); return () => {} } },
+    effect: (fn) => { fn() },
+    get: (name) => (name === 'agents'
+      ? { get: () => ({ session: { id: 's1' } }) }
+      : name === 'workingDirectory'
+        ? { get: () => root }
+        : name === 'fs'
+          ? {
+              lstat: async (p) => (p === ghostPath ? { type: 'symlink' } : { type: 'file' }),
+              resolve: async (p) => ({ targetKey: p, displayPath: p }),
+              contains: () => true,
+              ...overrides
+            }
+          : name === 'skills'
+            ? { register: () => () => {} }
+            : name === 'systemPrompt'
+              ? { section: () => () => {} }
+              : undefined)
+  })
+  apply(fsCtx())
+  const writeViaFs = await invoke('POST', '/research-studio/write', {
+    sessionId: 's1', path: 'ghost.md', content: 'x'
+  }, fsRoutes)
+  assert(writeViaFs.status === 403 && writeViaFs.body.error.code === 'symlink', 'ctx.fs 报 symlink 时 /write 直接拒绝')
+  const readViaFs = await invoke('POST', '/research-studio/read', { sessionId: 's1', path: 'ghost.md' }, fsRoutes)
+  assert(readViaFs.status === 403 && readViaFs.body.error.code === 'symlink', 'ctx.fs 报 symlink 时 /read 同样拒绝')
+
+  const containedRoutes = []
+  const containedCtx = fsCtx({ contains: () => false, lstat: async () => ({ type: 'file' }) })
+  containedCtx.webServer = { register: (r) => { containedRoutes.push(r); return () => {} } }
+  apply(containedCtx)
+  const notContained = await invoke('POST', '/research-studio/read', {
+    sessionId: 's1', path: 'manuscript/a.md'
+  }, containedRoutes)
+  assert(notContained.status === 403 && notContained.body.error.code === 'outside-workspace', 'ctx.fs.contains 判假时按越界拒绝')
+}
+
+// ── R11-4：/office-view 是 iframe 文档，CSP 只给 allow-scripts ──────────
+const viewEscape = await invoke('GET', '/research-studio/office-view?sessionId=s1&path=' + encodeURIComponent('../secret.txt'))
+assert(viewEscape.status === 403, '/office-view 的路径边界同样生效')
+const view = await invoke('GET', '/research-studio/office-view?sessionId=s1&path=' + encodeURIComponent('manuscript/sample.docx'))
+if (view.status === 200) {
+  assert(view.headers['content-security-policy'] === 'sandbox allow-scripts', '/office-view 带 CSP sandbox allow-scripts（没有 allow-same-origin）')
+  assert(view.headers['x-content-type-options'] === 'nosniff', '/office-view 带 nosniff')
+} else {
+  console.log('  SKIP /office-view 渲染用例（officecli 不可用，status=' + view.status + '）')
+}
+
+// ── Connection 策略：一旦拒绝，路由在碰文件系统之前就停 ─────────────────
+{
+  const guardedRoutes = []
   const guardedCtx = {
-    webServer: { register: (r) => { guardedRoute = r; return () => {} } },
+    webServer: { register: (r) => { guardedRoutes.push(r); return () => {} } },
     effect: (fn) => { fn() },
     get: (name) => (name === 'agents'
       ? { get: (id) => (id === 's1' ? { session: { id: 's1' } } : undefined) }
@@ -175,16 +396,11 @@ assert((asset.headers && asset.headers['x-content-type-options']) === 'nosniff',
               : undefined)
   }
   apply(guardedCtx)
-  const denied = await new Promise((resolvePromise) => {
-    const req = { method: 'POST', url: '/research-studio/read', on() { return req }, destroy() {} }
-    const res = {
-      statusCode: 0,
-      writeHead(code) { this.statusCode = code },
-      end() { resolvePromise({ status: this.statusCode }) }
-    }
-    void guardedRoute.handler(req, res)
-  })
+  assert(guardedRoutes.length === 8 && guardedRoutes.every((r) => r.kind === 'exact'), '第二套宿主同样注册八条 exact 路由')
+  const denied = await invoke('POST', '/research-studio/read', {}, guardedRoutes)
   assert(denied.status === 403, 'Connection 拒绝时路由直接 403')
+  const deniedGet = await invoke('GET', '/research-studio/ping', undefined, guardedRoutes)
+  assert(deniedGet.status === 403, 'GET 路由同样先过 Connection 策略')
 }
 
 console.log('\n全部通过。')
