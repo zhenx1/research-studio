@@ -396,4 +396,55 @@ assert(uiA.mode === 'preview', '界面状态：后续 patch 覆盖同字段')
 assert(uiA.tabs.length === 1, '界面状态：标签列表被记住')
 assert(t.uiLoad('sess-b') === null, '界面状态：不同会话互不串味')
 
+// ── 设置页：注册到 settings.section，能从 configForms 读写 ────────────────
+assert(mod.inject.includes('configForms'), 'inject 声明 configForms')
+{
+  const registered = []
+  const fakeForm = {
+    getSnapshot: () => ({ status: 'ready', value: { limits: { readMb: 5 }, processes: {} }, revision: 3, writable: true }),
+    subscribe: () => () => {},
+    mutate: () => Promise.resolve(true)
+  }
+  const settingsCtx = {
+    slots: { register: (opts, Comp) => { registered.push({ opts, Comp }); return () => {} }, inject: (name, fn) => fn() },
+    configForms: { get: () => fakeForm, whileServed: (ns, fn) => fn() },
+    effect: (fn) => { fn() }
+  }
+  t.installSettingsSection(settingsCtx)
+  assert(registered.length === 1, '注册了一个设置页')
+  assert(registered[0].opts.name === 'settings.section', '设置页挂在 settings.section')
+  assert(registered[0].opts.id === 'research-studio' && typeof registered[0].opts.order === 'number', '设置页 id 与 order 合法')
+  // 渲染成元素树：unwrap 函数组件（假 React 只造元素，不执行组件）
+  let tree = registered[0].Comp()
+  let guard = 0
+  while (tree && typeof tree === 'object' && typeof tree.type === 'function' && guard++ < 10) {
+    tree = tree.type(tree.props || {})
+  }
+  const inputs = []
+  const buttons = []
+  const walk = (node) => {
+    if (!node) return
+    if (Array.isArray(node)) { node.forEach(walk); return }
+    if (typeof node !== 'object') return
+    if (node.type === 'input') inputs.push(node)
+    if (node.type === 'button') buttons.push(node)
+    walk(node.children)
+  }
+  walk(tree)
+  assert(inputs.length === 8, '设置页渲染出 8 个输入框')
+  assert(inputs.filter((i) => i.props.type === 'number').length === 5, '其中 5 个是数值上限')
+  assert(buttons.length === 1 && /保存/.test(String(buttons[0].children)), '有一个「保存」按钮')
+  assert(inputs.every((i) => i.props.disabled === false), 'writable 时输入框可编辑')
+}
+
+// 没有 configForms 的部署：安静跳过，不注册空页
+{
+  const skipped = []
+  t.installSettingsSection({
+    slots: { register: (o) => { skipped.push(o); return () => {} }, inject: (n, fn) => fn() },
+    effect: (fn) => { fn() }
+  })
+  assert(skipped.length === 0, '没有 configForms 时不注册设置页')
+}
+
 console.log('\n全部通过。')

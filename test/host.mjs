@@ -420,7 +420,9 @@ if (view.status === 200) {
       ? { get: (id) => (id === 's1' ? { session: { id: 's1' } } : undefined) }
       : name === 'workingDirectory'
         ? { get: () => root }
-        : name === 'skills'
+        : name === 'loader'
+          ? { entries: () => [{ options: { id: 'dsh-research-studio', name: 'dsh-research-studio' } }] }
+          : name === 'skills'
           ? { register: () => () => {} }
           : name === 'systemPrompt'
             ? { section: () => () => {} }
@@ -434,6 +436,7 @@ if (view.status === 200) {
   assert(pingCfg.body.value.limits.readBytes === 5 * MB, 'Config.readMb 生效（5 MB）')
   assert(pingCfg.body.value.limits.editBytes === 7 * MB, 'Config.editMb 生效（7 MB）')
   assert(pingCfg.body.value.limits.bodyBytes === 20 * MB, '未配置的字段回落内置默认（20 MB）')
+  assert(pingCfg.body.value.entryId === 'dsh-research-studio', 'ping 递出 Loader 条目 id（设置页命名空间）')
 
   // 模拟 loader/volatile-update 之后的第二次读取：不重启插件也应该看到新值
   readMb = 9
