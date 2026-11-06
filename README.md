@@ -28,17 +28,20 @@ profile 的 `dsh.profile.patchReload: live` 会让插件随改动重载；**`pac
 
 ```
 lib/index.js          Host 半部：/research-studio 前缀路由（读、写、列出、转换、Office 预览）
+                      + 技能注册（ctx.skills.register）+ docx 编辑提示词段落（ctx.systemPrompt.section）
 lib/client.js         Client 半部：__ModuleLoader__ 懒工厂，注册右侧栏页签与写作台 UI
 lib/ooxml.js          docx / xlsx / pptx → 简化 HTML（无第三方依赖）
 lib/types/index.d.ts  对外契约的声明文件
-lib/skills/           随包技能 docx-precise-edit（启动时同步到 ~/.dsh/skills/）
+lib/skills/           随包技能 docx-precise-edit（注册为 runtime skill，不再拷到 ~/.dsh/skills/）
 lib/word2md/          Word→Markdown 工具链（Python，随 Host 路由按需调用）
 locale/{zh,en}.json   插件展示元数据与界面文案
 icon.svg              插件图标
 cordis.patch.yml      bundle 层：插入插件行
-scripts/              KaTeX 注入、布局校验、死代码检查、渲染基准
+scripts/              KaTeX 注入、布局校验、死代码检查、渲染基准、官方文档镜像（fetch-docs.mjs）
 test/                 进程内单测（client.js 用 node:vm 加载，无需依赖）
-docs/                 official-map.md（官方契约对照）· code-audit.md（结构审计）
+testdata/             测试样本：论文 docx/md、图片、旧工具链快照（不入 git，见其 README）
+docs/                 official-map.md（官方契约对照）· code-audit.md（结构审计）· ROADMAP.md
+docs/official/        官方文档站镜像（npm run docs:fetch 重建，不入 git）
 ```
 
 ## Host 路由

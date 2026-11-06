@@ -1,4 +1,4 @@
-﻿// 渲染性能基准：解析 + 生成 HTML 的耗时随文档体积怎么变。
+// 渲染性能基准：解析 + 生成 HTML 的耗时随文档体积怎么变。
 //   node scripts/bench-render.mjs [额外体积(MB)...]
 // 用真实稿件做基数，再按倍数拼出大文档，观察块数与耗时。
 import { readFileSync } from 'node:fs'
@@ -24,7 +24,9 @@ runInContext(source, sandbox)
 const React = { useState: (v) => [v, () => {}], useRef: (v) => ({ current: v }), useEffect() {}, createElement: () => null }
 const t = captured.factory(() => React).__test
 
-const real = readFileSync(join(root, '第三章.md'), 'utf8')
+// 真实稿件放在 testdata/（测试样本不入 git，见 testdata/README.md）
+const SAMPLE = join(root, 'testdata', '论文样本', '第三章.md')
+const real = readFileSync(SAMPLE, 'utf8')
 const realKB = Math.round(Buffer.byteLength(real, 'utf8') / 1024)
 console.log(`基准稿件 ${realKB} KB，${real.length} 字符`)
 

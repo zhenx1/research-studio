@@ -17,27 +17,23 @@
 
 ## 第 1 层：低风险，当天可做
 
-### R1 删掉根目录 3 字节的 `thesis_postprocess.py`
-空壳会截胡 `import thesis_postprocess`（Python 会命中同目录空模块而不是 `lib/word2md/` 的真身）。
-验证：`python -c "import thesis_postprocess; print(thesis_postprocess.__file__)"` 指向 `lib/word2md/`。
-（本轮未删：仓库不是 git 仓库，删文件没有可回滚的基线，先做 R0。）
+### R1 删掉根目录 3 字节的 `thesis_postprocess.py` ✅
+空壳会截胡 `import thesis_postprocess`（Python 会命中同目录空模块而不是 `lib/word2md/` 的真身）。已删。
+验证：`lib/word2md/` 下运行时 `import thesis_postprocess` 解析到 `lib/word2md/thesis_postprocess.py`（Host 路由的 `cwd` 就是那里）。
 
-### R0 建立版本基线（前置，非代码）
-```bash
-cd D:/boshi/research-studio
-git init && printf 'node_modules/\n*.tmp-*\n*.bak\n_archive/\n*.docx\n*.pdf\n' > .gitignore
-git add -A && git commit -m "baseline before refactor"
-```
-之后每一层都能一键回退；也是删 R1/R2 那类文件的前提。
+### R0 建立版本基线 ✅
+已 `git init` + 私有仓库 <https://github.com/zhenx1/research-studio>，每步改动一个 commit。
 
-### R2 把生成物与历史残留移出仓库
-`_archive/`（92.3 MB / 15 个 `_tmp_ch2_sync*`，全仓 0 引用）、`test/*.png`（43 个，0 引用）、`新章节图像/_高清源件`。
-验证：`npm run verify` 仍全绿；`grep -r "_archive" lib test scripts` 无命中。
+### R2 把生成物与历史残留移出仓库 ✅
+- `_archive/`（92.3 MB / 15 个 `_tmp_ch2_sync*`）已删
+- `test/*.png`（51 个调试截图）、79 个 `*.log`、2 个 `__pycache__` 已删
+- 论文样本（`第三章.docx|md|pdf`、`第三章_md/`、`新章节图像/`）已归拢到 `testdata/论文样本/`
+- 旧工具链快照 `word_to_md_thesis/` → `testdata/legacy-word-to-md/`
+- `testdata/` 整目录不入 git；全仓从 164.9 MB 降到 73.5 MB（其中 66.5 MB 是 testdata）
 
-### R3 Python 工具链单一来源
-`lib/word2md/` 是根 `word_to_md_thesis/` 的严格超集（+172 / +100 行、独有 5+3 个函数，根目录是 9/17 的旧快照）。
-做法：保留 `lib/word2md/` 为唯一来源，根目录那份整体归档到 `_archive/tools-2026-11/`。
-验证：`node test/host.mjs` 里 `/word2md` 相关路径仍指向 `lib/word2md/word_to_md.py`。
+### R3 Python 工具链单一来源 ✅（按"归档"而非"删除"处理）
+`lib/word2md/` 是唯一运行时来源（根 `word_to_md_thesis/` 是 9/17 旧快照，已移入 `testdata/legacy-word-to-md/` 供对照）。
+验证：`testdata/README.md` 写明"运行时用 `lib/word2md/`，别改错地方"。
 
 ### R4-c / R4-d 剩余两处机械修正
 `viewer` 重复定义、`test/audit.mjs` 永不置退出码（`npm run verify` 因此不含 audit；要么给它 `--strict`，要么维持「只作报告工具」并写进文档）。

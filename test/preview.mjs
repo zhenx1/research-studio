@@ -21,7 +21,8 @@ const mod = captured.factory((name) => {
   throw new Error('unexpected require ' + name)
 })
 
-const file = process.argv[2] || '../第三章.md'
+// 默认稿件在 testdata/（不入 git）；可用参数换成任意 md 的相对路径
+const file = process.argv[2] || '../testdata/论文样本/第三章.md'
 const text = readFileSync(new URL(file, import.meta.url), 'utf8')
 const blocks = mod.__test.parseBlocks(text)
 
