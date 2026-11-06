@@ -74,6 +74,6 @@
     "harness": "node scripts/layout-harness.mjs",
     "vendor:katex": "node scripts/vendor-katex.mjs",
     "docs:fetch": "node scripts/fetch-docs.mjs",
-    "verify": "node scripts/build-client.mjs && node test/smoke.mjs && node test/host.mjs && node scripts/lint-dead.mjs && node scripts/vendor-katex.mjs"
+    "verify": "node scripts/build-client.mjs && node test/smoke.mjs && node test/host.mjs && node scripts/lint-dead.mjs && node scripts/vendor-katex.mjs && node scripts/check-encoding.mjs"
   }
 }
