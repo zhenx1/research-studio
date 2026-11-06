@@ -1,0 +1,6 @@
+# dsh-research-studio bundle layer: inserts the plugin row.
+# The plugin is client-only: its browser half registers the `research-studio`
+# Markdown file viewer through better-sidebar's ctx.betterSidebar service.
+- insert:
+    - id: dsh-research-studio
+      name: 'dsh-research-studio'

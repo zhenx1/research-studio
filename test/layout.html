@@ -1,0 +1,151 @@
+<!doctype html><html lang="zh"><head><meta charset="utf-8">
+<title>Research Studio 布局预览</title>
+<style>
+:root{
+  --background:#fff;--foreground:#1b1c1f;--card:#fff;--border:#e3e6ec;
+  --muted-foreground:#8a8f98;--primary:#3b6ef5;--primary-foreground:#fff;
+  --dsw-alias-border-l3:#e3e6ec;--dsw-alias-label-tertiary:#8a8f98;
+  --dsw-alias-state-business-primary:#3b6ef5;--dsw-alias-label-primary:#1b1c1f;
+  --dsw-alias-button-floating-fill:#fff;--dsw-elevation-panel:0 6px 20px rgba(0,0,0,.12);
+  --dsw-font-xs-13:500 13px/1.4 sans-serif;--font-sans:system-ui,sans-serif;--font-display:system-ui;
+}
+body{margin:0;padding:10px;background:#fff;font-family:system-ui,sans-serif;display:flex;gap:12px;align-items:flex-start}
+.frame{width:456px;height:190px;border:1px solid #ccc;overflow:hidden}
+.frame.narrow{width:296px}
+</style>
+<style>.rs-root{display:flex;flex-direction:column;box-sizing:border-box;height:100%;min-height:220px;background:var(--background);color:var(--foreground);font-size:13px;--rs-table-line:color-mix(in srgb, var(--foreground) 26%, transparent);--rs-table-head:color-mix(in srgb, var(--foreground) 6%, transparent)}
+.rs-error{margin:10px;padding:12px;border-radius:8px;border:1px solid var(--border);font-size:12px;line-height:1.6}
+.rs-error pre{margin:8px 0 0;padding:8px;border-radius:6px;border:1px solid var(--border);overflow:auto;font-size:11px;line-height:1.5;white-space:pre-wrap}
+.rs-spacer{flex:1 1 auto}
+.rs-bar{display:flex;align-items:center;gap:8px;padding:5px 8px 5px 10px;flex:0 0 auto;min-width:0;border-bottom:.5px solid var(--dsw-alias-border-l3,var(--border))}
+.rs-tabs{display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none;flex:1 1 auto;min-width:0}
+.rs-tabs::-webkit-scrollbar{display:none}
+.rs-tab{position:relative;display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;min-width:56px;max-width:132px;padding:3px 6px 3px 8px;border:0;border-radius:6px;background:0 0;color:var(--dsw-alias-label-secondary,var(--muted-foreground));font-size:12.5px;font-weight:400;line-height:18px;cursor:pointer;white-space:nowrap;transition:background .12s ease,color .12s ease}
+.rs-tab:hover{background:light-dark(rgba(15,23,42,.05),rgba(255,255,255,.07))}
+.rs-tab[aria-selected="true"]{background:var(--dsw-alias-bg-module-platform,light-dark(rgba(15,23,42,.06),rgba(255,255,255,.09)));color:var(--dsw-alias-label-primary,var(--foreground));font-weight:500}
+.rs-tab-name{min-width:0;flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rs-tab-x{border:0;background:0 0;color:inherit;opacity:0;font-size:13px;line-height:1;padding:0 2px;cursor:pointer;transition:opacity .12s ease}
+.rs-tab:hover .rs-tab-x,.rs-tab[aria-selected="true"] .rs-tab-x{opacity:.5}
+.rs-tab-x:hover{opacity:1}
+.rs-tools{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+.rs-icon{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;background:0 0;color:var(--dsw-alias-label-tertiary,var(--muted-foreground));border-radius:6px;cursor:pointer;flex:none;transition:background .12s ease,color .12s ease}
+.rs-icon:hover{background:color-mix(in srgb,var(--foreground) 7%,transparent);color:var(--foreground)}
+.rs-icon[aria-pressed="true"]{color:var(--dsw-alias-state-business-primary,var(--primary))}
+.rs-icon[aria-pressed="true"]:hover{background:color-mix(in srgb,var(--primary) 12%,transparent)}
+.rs-icon:focus-visible{outline:2px solid var(--primary);outline-offset:1px}
+.rs-icon svg{transform-origin:50% 50%;transform-box:view-box}
+.rs-spin{animation:rs-spin var(--rs-spin-duration,.9s) cubic-bezier(.66,0,.34,1) both;will-change:transform}
+@keyframes rs-spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){.rs-spin{animation:none}}
+.rs-viewer{flex:1 1 auto;min-height:0;display:block;padding:8px;overflow:hidden;background:var(--background)}
+.rs-viewer.rs-viewer-img{display:flex;align-items:flex-start;justify-content:center;overflow:auto}
+.rs-view-img{max-width:100%;height:auto;display:block;margin:0 auto;border-radius:6px}
+.rs-view-frame{display:block;width:100%;height:100%;border:0;border-radius:6px;background:#fff}
+.rs-view-scaled{border-radius:0}
+.rs-office{max-width:74ch;margin:0 auto;padding:18px 20px 40px;font-size:13.5px;line-height:1.85}
+.rs-office h1,.rs-office h2,.rs-office h3{line-height:1.4;margin:1.4em 0 .5em;font-weight:600}
+.rs-office h1{font-size:1.35em}.rs-office h2{font-size:1.2em}.rs-office h3{font-size:1.05em}
+.rs-office p{margin:0 0 .75em;text-align:justify}
+.rs-office table{width:100%;border-collapse:collapse;margin:.6em 0 1em;font-size:12.5px}
+.rs-office th,.rs-office td{border:1px solid var(--border);padding:4px 7px;text-align:left;vertical-align:top}
+.rs-office th{background:color-mix(in srgb,var(--foreground) 6%,transparent);font-weight:600}
+.rs-viewer-text{display:block;overflow:auto}
+.rs-view-note{position:sticky;top:0;margin:0 0 6px;padding:5px 9px;border-radius:6px;background:light-dark(rgba(217,119,6,.12),rgba(255,196,80,.16));color:var(--muted-foreground);font-size:11.5px;line-height:1.6}
+.rs-view-text{margin:0;width:100%;font-family:var(--font-mono,monospace);font-size:11.5px;line-height:1.6;white-space:pre-wrap;word-break:break-word;color:var(--foreground)}
+.rs-status-row{flex:0 0 auto;font-size:11px;line-height:1.6;color:var(--muted-foreground);padding:4px 10px 6px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rs-tab-fixed{gap:5px}
+.rs-tab-fixed:before{content:"☰";font-size:11px;opacity:.75}
+.rs-act{font:inherit;font-size:11px;padding:1px 8px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--foreground);cursor:pointer;flex:0 0 auto}
+.rs-act:hover{border-color:var(--primary);color:var(--primary)}
+.rs-act[disabled]{opacity:.45;cursor:default}
+.rs-warn{margin:8px 10px 0;padding:7px 10px;border-radius:8px;border:1px solid var(--border);border-left:2px solid #d97706;font-size:11.5px;line-height:1.6;color:var(--muted-foreground)}
+.rs-banner{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 10px 0;padding:7px 10px;border-radius:8px;font-size:12px;border:1px solid var(--border);border-left:2px solid var(--primary)}
+.rs-body{flex:1 1 auto;min-height:0;overflow:auto;padding-bottom:30vh}
+.rs-native{min-height:240px;display:flex;flex-direction:column}
+.rs-native>*{flex:1 1 auto;min-height:0}
+.rs-doc{max-width:74ch;margin:0 auto;padding:22px 22px 40px;font-size:14px;line-height:1.85;outline:none}
+.rs-doc:focus{outline:none}
+.rs-doc h1,.rs-doc h2,.rs-doc h3,.rs-doc h4,.rs-doc h5,.rs-doc h6{line-height:1.4;margin:1.3em 0 .5em;font-weight:600}
+.rs-doc h1{font-size:1.5em}.rs-doc h2{font-size:1.26em}.rs-doc h3{font-size:1.1em}
+.rs-doc p{margin:0 0 .8em}
+.rs-doc ul,.rs-doc ol{margin:0 0 .9em;padding-left:1.45em}
+.rs-doc li{margin:.18em 0}
+.rs-doc blockquote{margin:0 0 1em;padding:.1em 0 .1em .9em;border-left:2px solid var(--border);color:var(--muted-foreground)}
+.rs-doc pre{margin:0 0 1em;padding:9px 11px;border-radius:7px;border:1px solid var(--border);overflow:auto;font-family:var(--font-mono,monospace);font-size:12px;line-height:1.55}
+.rs-doc code{font-family:var(--font-mono,monospace);font-size:.92em}
+.rs-doc :not(pre)>code{padding:1px 4px;border-radius:4px;border:1px solid var(--border)}
+.rs-doc a{color:var(--primary);text-decoration:none}
+.rs-doc img{max-width:100%;border-radius:5px}
+.rs-doc hr{border:0;border-top:1px solid var(--border);margin:1.5em 0}
+.rs-table-scroll{margin:0 0 1.1em}
+.rs-doc table{border-collapse:collapse;border-spacing:0;margin:0;font-size:.92em;width:max-content;min-width:100%;table-layout:auto;border:1px solid var(--rs-table-line)}
+.rs-doc th,.rs-doc td{border:1px solid var(--rs-table-line);padding:5px 9px;text-align:left;vertical-align:top;white-space:nowrap}
+.rs-doc thead th,.rs-doc tbody th{background:var(--rs-table-head);font-weight:600}
+.rs-html{margin:0 0 1.1em}
+.rs-html table{width:max-content;min-width:100%;margin:0}
+.rs-html img{max-width:100%}
+.rs-math{white-space:nowrap}
+.rs-var{font-style:italic}
+.rs-math .katex{font-size:1.12em}
+.rs-math-block .katex{font-size:1.12em}
+.rs-math-block{margin:0 0 1em;padding:10px 12px;border-radius:7px;background:color-mix(in srgb, var(--primary) 5%, transparent);text-align:center;line-height:2}
+.rs-math-block,.rs-table-scroll,.rs-html{overflow-x:auto;overflow-y:hidden;max-width:100%;scrollbar-width:thin;scrollbar-color:rgba(128,128,128,.45) transparent}
+.rs-math-block::-webkit-scrollbar,.rs-table-scroll::-webkit-scrollbar,.rs-html::-webkit-scrollbar{height:8px}
+.rs-math-block::-webkit-scrollbar-track,.rs-table-scroll::-webkit-scrollbar-track,.rs-html::-webkit-scrollbar-track{background:transparent}
+.rs-math-block::-webkit-scrollbar-thumb,.rs-table-scroll::-webkit-scrollbar-thumb,.rs-html::-webkit-scrollbar-thumb{background:rgba(128,128,128,.45);border-radius:4px}
+.rs-math-block::-webkit-scrollbar-thumb:hover,.rs-table-scroll::-webkit-scrollbar-thumb:hover,.rs-html::-webkit-scrollbar-thumb:hover{background:rgba(128,128,128,.7)}
+.rs-math-block .katex-display{margin:0}
+.rs-tex{font-family:"Cambria Math","Latin Modern Math",Cambria,serif;font-size:1.05em}
+.rs-tex i{font-style:italic}
+.rs-frac{display:inline-flex;flex-direction:column;vertical-align:-0.55em;text-align:center;margin:0 .18em;font-size:.94em;line-height:1.25}
+.rs-frac .rs-num{border-bottom:1px solid currentColor;padding:0 .22em}
+.rs-frac .rs-den{padding:0 .22em}
+.rs-editable:focus-within{box-shadow:inset 2px 0 0 var(--primary)}
+.rs-selbar{position:fixed;z-index:70;corner-shape:round;background:var(--dsw-alias-button-floating-fill,#ffffff);--dsw-elevation-stroke-color:var(--dsw-alias-border-l3,#d7dbe3);box-shadow:var(--dsw-elevation-panel,0 4px 14px rgba(0,0,0,.18));color:var(--dsw-alias-label-primary,#1f2023);font:var(--dsw-font-xs-13,500 13px/1.4 inherit);cursor:pointer;border:none;border-radius:999px;padding:5px 10px}
+.rs-selbar:hover{background:var(--dsw-alias-button-floating-hover,#eef1f6)}
+.rs-selbar:focus-visible{background:var(--dsw-alias-button-floating-hover,#eef1f6);outline:2px solid var(--primary,#2f6fed);outline-offset:2px}
+.rs-toast{position:fixed;right:14px;bottom:14px;z-index:70;font-size:12px;padding:6px 11px;border-radius:8px;background:var(--foreground);color:var(--background);opacity:.94;max-width:70%}
+.rs-tree{padding:6px 4px 24px}
+.rs-row{display:flex;align-items:center;gap:5px;padding:3px 6px;border-radius:6px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px}
+.rs-row:hover{background:color-mix(in srgb, var(--primary) 9%, transparent)}
+.rs-row[data-active="1"]{background:color-mix(in srgb, var(--primary) 14%, transparent);color:var(--primary)}
+.rs-row[data-dim="1"]{opacity:.55}
+.rs-row .rs-caret{width:11px;flex:0 0 11px;text-align:center;color:var(--muted-foreground);font-size:10px}
+.rs-row .rs-k{width:14px;flex:0 0 14px;text-align:center;opacity:.75;font-size:11px}
+.rs-row .rs-n{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.rs-at{flex:none;display:none;align-items:center;height:20px;padding:0 8px;margin-left:auto;border:1px solid var(--dsw-alias-border-l1,var(--border));border-radius:999px;background:var(--dsw-alias-bg-layer-2,light-dark(rgba(15,23,42,.04),rgba(255,255,255,.06)));color:var(--dsw-alias-label-tertiary,var(--muted-foreground));font:var(--dsw-font-xxxs-strong-11,600 11px/1.2 var(--font-sans,system-ui));cursor:pointer;white-space:nowrap}
+li:hover .rs-at,.rs-row:hover .rs-at,li:focus-within .rs-at,.rs-row:focus-within .rs-at{display:inline-flex}
+.rs-at:hover{background:var(--dsw-alias-interactive-bg-hover,light-dark(rgba(15,23,42,.09),rgba(255,255,255,.12)));color:var(--dsw-alias-label-primary,var(--foreground))}
+.rs-empty{padding:22px 14px;color:var(--muted-foreground);font-size:12.5px;line-height:1.7}
+.rs-empty code{font-family:var(--font-mono,monospace);font-size:11.5px;word-break:break-all}</style></head><body>
+
+<div class="frame "><div class="rs-root">
+  <div class="rs-bar">
+    <div class="rs-tabs" role="tablist">
+      <span class="rs-tab rs-tab-fixed" aria-selected="false">文件</span>
+      <span class="rs-tab" aria-selected="true"><span class="rs-tab-name">第三章.md</span><button class="rs-tab-x">×</button></span>
+    </div>
+    <span class="rs-tools"><button class="rs-icon"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 2.5 13.5 4.5 6 12H4v-2z M9.5 4.5 11.5 6.5"/></svg></button><button class="rs-icon"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5 6.2 11.7 13 4.9"/></svg></button><button class="rs-icon"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8a5 5 0 1 1-1.6-3.7 M13 2.5V5h-2.5"/></svg></button></span>
+  </div>
+  <div class="rs-status-row">已保存 15:41:23</div>
+  <div class="rs-body"><div class="rs-doc">
+    <h1>3 受载含瓦斯煤基本特性与钻进响应机制数值分析</h1>
+    <p>第二章已建成受载含瓦斯煤岩钻进的物理模拟实验系统，并以量纲分析核定了系统对井下工况的模拟能力……</p>
+  </div></div>
+</div></div>
+
+<div class="frame narrow"><div class="rs-root">
+  <div class="rs-bar">
+    <div class="rs-tabs" role="tablist">
+      <span class="rs-tab rs-tab-fixed" aria-selected="false">文件</span>
+      <span class="rs-tab" aria-selected="false"><span class="rs-tab-name">图3-1_实验用煤样与岩样制备试件.png</span><button class="rs-tab-x">×</button></span><span class="rs-tab" aria-selected="false"><span class="rs-tab-name">图3-2_三轴压缩试验系统及示意图.png</span><button class="rs-tab-x">×</button></span><span class="rs-tab" aria-selected="false"><span class="rs-tab-name">图3-3_峰值强度与围压的线性拟合结果.png</span><button class="rs-tab-x">×</button></span><span class="rs-tab" aria-selected="true"><span class="rs-tab-name">第三章.md</span><button class="rs-tab-x">×</button></span>
+    </div>
+    <span class="rs-tools"><button class="rs-icon"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 2.5 13.5 4.5 6 12H4v-2z M9.5 4.5 11.5 6.5"/></svg></button><button class="rs-icon"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5 6.2 11.7 13 4.9"/></svg></button><button class="rs-icon"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8a5 5 0 1 1-1.6-3.7 M13 2.5V5h-2.5"/></svg></button></span>
+  </div>
+  <div class="rs-status-row">已保存 15:41:23</div>
+  <div class="rs-body"><div class="rs-doc">
+    <h1>3 受载含瓦斯煤基本特性与钻进响应机制数值分析</h1>
+    <p>第二章已建成受载含瓦斯煤岩钻进的物理模拟实验系统，并以量纲分析核定了系统对井下工况的模拟能力……</p>
+  </div></div>
+</div></div>
+</body></html>

@@ -1,0 +1,29 @@
+# ── 依赖与本地状态 ─────────────────────────────────────────────
+node_modules/
+*.tmp-*
+*.bak
+*.log
+
+# ── Python 缓存 ───────────────────────────────────────────────
+__pycache__/
+*.pyc
+
+# ── 测试样本：论文 docx / md / 图片，不属于插件本体 ──────────────
+第三章.docx
+第三章.md
+第三章.pdf
+第三章_md/
+新章节图像/
+word_to_md_thesis/
+thesis_postprocess.py
+tools/
+test/*.png
+
+# ── 历史残留（92 MB 的 _tmp_ch2_sync* 等），见 docs/ROADMAP.md R2 ──
+_archive/
+
+# ── 编辑器 / 系统 ─────────────────────────────────────────────
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini

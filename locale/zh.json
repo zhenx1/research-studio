@@ -1,0 +1,26 @@
+{
+  "meta": {
+    "title": "研究写作台",
+    "description": "右侧栏里的 Markdown 写作台：文件树、预览与整篇编辑，选中段落可直接引用到对话，也能把 Word 文档转成 Markdown 后继续改稿。"
+  },
+  "tab": {
+    "title": "研究写作台",
+    "guide": {
+      "title": "研究写作台",
+      "description": "写作台：文件树 + Markdown 预览/编辑，选中段落可直接引用到对话"
+    }
+  },
+  "action": {
+    "save": "保存",
+    "reload": "重新载入",
+    "sync": "与磁盘同步",
+    "convert": "转为 Markdown（保留公式与表格）",
+    "studio": "写作 Studio"
+  },
+  "status": {
+    "readonly": "只读模式：保存通道未就绪。",
+    "saveFailed": "保存失败：",
+    "saved": "已保存",
+    "conflict": "磁盘上的文件已变更，重新载入后再保存。"
+  }
+}

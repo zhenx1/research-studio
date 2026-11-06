@@ -1,0 +1,26 @@
+{
+  "meta": {
+    "title": "Research Studio",
+    "description": "A Markdown writing desk in the right sidebar: file tree, preview and whole-document editing, quote-to-chat for a selected passage, and a bundled Word-to-Markdown pipeline."
+  },
+  "tab": {
+    "title": "Research Studio",
+    "guide": {
+      "title": "Research Studio",
+      "description": "Writing desk: file tree plus Markdown preview and editing; quote any selection straight into the conversation."
+    }
+  },
+  "action": {
+    "save": "Save",
+    "reload": "Reload",
+    "sync": "Sync with disk",
+    "convert": "Convert to Markdown (keeps math and tables)",
+    "studio": "Writing Studio"
+  },
+  "status": {
+    "readonly": "Read-only: the save channel is not ready.",
+    "saveFailed": "Save failed: ",
+    "saved": "Saved",
+    "conflict": "The file changed on disk; reload before saving again."
+  }
+}
