@@ -450,6 +450,16 @@ assert(mod.inject.includes('configForms'), 'inject 声明 configForms')
   assert(buttons.length === 2, '有「保存」与「恢复默认」两个按钮')
   assert(buttons.some((b) => /保存/.test(String(b.children))), '其中一个是「保存」')
   assert(buttons.some((b) => /恢复默认/.test(String(b.children))), '其中一个是「恢复默认」')
+  const demoHost = []
+  const walkDemo = (node) => {
+    if (!node) return
+    if (Array.isArray(node)) { node.forEach(walkDemo); return }
+    if (typeof node !== 'object') return
+    if (String(node.props && node.props.className || '').includes('rs-set-card-demo')) demoHost.push(node)
+    walkDemo(node.children)
+  }
+  walkDemo(tree)
+  assert(demoHost.length === 1, '设置页里有「改稿卡片」预览组（同一组件的静态预览）')
   // 数值框必须预填"当前生效值"：已配置的显示配置值，未配置的显示内置默认
   const numberValues = inputs.filter((i) => i.props.type === 'number').map((i) => String(i.props.value))
   assert(JSON.stringify(numberValues) === JSON.stringify(['12', '12', '20', '5', '48']), '数值框预填生效值（fake 配置 readMb=5，其余默认）' + JSON.stringify(numberValues))

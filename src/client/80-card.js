@@ -63,6 +63,7 @@
     function RevisionCardView(props) {
       var ctx = props && props.ctx
       var block = props && props.block
+      var isPreview = !!(props && props.preview)
       var payload = cardPayload(block)
       var sessionId = (props && props.sessionId) || bridge.sessionId || ''
       var statePair = React.useState('idle')
@@ -109,6 +110,7 @@
       var label = payload.file + ':' + payload.line
 
       function send(text) {
+        if (isPreview) return
         var ok = false
         try { ok = appendAndSend(ctx || bridge.ctx, sessionId, text) } catch (error) { console.warn('[research-studio] card send failed:', error) }
         setState(ok ? 'sent' : 'failed')
@@ -188,6 +190,26 @@
         }),
         h('div', { className: 'rs-card-foot' }, footer)
       )
+    }
+
+    /** 设置页/文档用的静态预览：直接喂 payload，不经过工具调用。 */
+    function RevisionCardPreview(props) {
+      var payload = normalizeCard(props && props.payload)
+      if (!payload) return h('div', { className: 'rs-card rs-card-wait' }, '预览数据缺失')
+      return h(RevisionCardView, {
+        preview: true,
+        sessionId: '',
+        block: {
+          kind: 'rs-revision-preview',
+          meta: {
+            kind: 'rs-revision',
+            file: payload.file,
+            line: payload.line,
+            style: payload.style,
+            variants: payload.variants
+          }
+        }
+      })
     }
 
     /** 注册工具视图：与 Host 的 `rs_revision_card` 同名，宿主按 wire name 派发。 */

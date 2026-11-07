@@ -149,6 +149,40 @@
           })
         ),
         h('div', { className: 'rs-set-group' },
+          h('div', { className: 'rs-set-group-title' }, '改稿卡片'),
+          h('div', { className: 'rs-set-hint', style: { marginBottom: '10px' } },
+            '对话里由工具 rs_revision_card 渲染；这里是同一套组件与样式，用来核对三种观感与多方案标签页。'),
+          h('div', { className: 'rs-set-card-demo' },
+            ['whale', 'paper', 'terminal'].map(function (style) {
+              return h('div', { key: style, className: 'rs-set-card-item' },
+                h('div', { className: 'rs-set-card-tag' }, style),
+                h(RevisionCardPreview, {
+                  payload: {
+                    file: '第三章.md',
+                    line: 11,
+                    style: style,
+                    variants: [{ id: '', label: '', after: '受载含瓦斯煤岩钻孔过程中，孔周煤体的破坏并非瞬时完成：钻头切削先在孔壁形成应力集中带，随后瓦斯压力梯度驱动裂隙扩展。' }]
+                  }
+                })
+              )
+            }),
+            h('div', { className: 'rs-set-card-item rs-set-card-item-wide' },
+              h('div', { className: 'rs-set-card-tag' }, '多方案 · variants'),
+              h(RevisionCardPreview, {
+                payload: {
+                  file: '第三章.md',
+                  line: 11,
+                  style: 'whale',
+                  variants: [
+                    { id: 'A', label: '保守润色', after: '受载含瓦斯煤岩钻孔过程中，孔周煤体的破坏并非瞬时完成：钻头切削先在孔壁形成应力集中带，随后瓦斯压力梯度驱动裂隙扩展。' },
+                    { id: 'B', label: '结构重排（推荐）', after: '孔周煤体的破坏是分阶段完成的。钻头切削首先在孔壁形成应力集中带，裂隙在瓦斯压力梯度下扩展。' }
+                  ]
+                }
+              })
+            )
+          )
+        ),
+        h('div', { className: 'rs-set-group' },
           h('div', { className: 'rs-set-group-title' }, '外部进程'),
           RS_PATH_FIELDS.map(function (spec) {
             return h('div', { key: spec.key, className: 'rs-set-row' },
