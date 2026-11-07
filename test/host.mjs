@@ -524,6 +524,12 @@ if (view.status === 200) {
   assert(typeof card.output.presentationMeta === 'function', 'output.presentationMeta 存在（卡片数据来源）')
   const meta = card.output.presentationMeta({}, { file: 'a.md', line: 3, after: 'x', style: 'paper' })
   assert(meta.kind === 'rs-revision' && meta.style === 'paper', 'meta 里带 kind 与 style')
+  // 输出校验开了 additionalProperties: false，返回对象里多一个没声明的字段就会整次调用失败
+  const value = await card.execute({ file: 'a.md', line: 3, after: 'x', style: 'paper', variants: [{ id: 'A', after: 'y' }] })
+  const declared = Object.keys(card.output.schema.properties)
+  const extra = Object.keys(value).filter((k) => !declared.includes(k))
+  assert(extra.length === 0, 'output.schema 声明了所有返回字段（多出：' + extra.join(',') + '）')
+  assert(Object.keys(card.output.presentationMeta({}, value)).every((k) => declared.includes(k)), 'presentationMeta 的字段也都在 schema 里')
 }
 
 console.log('\n全部通过。')
