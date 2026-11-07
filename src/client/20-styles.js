@@ -108,8 +108,6 @@
       '.rs-frac .rs-den{padding:0 .22em}',
       '.rs-editable:focus-within{box-shadow:inset 2px 0 0 var(--primary)}',
       // 划选小条：与 DSH 原生 message-quotes 的 QuoteSelection 逐条对齐
-      '.rs-selbar-wrap{position:fixed;z-index:70;display:flex;gap:6px}',
-      '.rs-selbar-alt{font-weight:500}',
       '.rs-selbar{position:fixed;z-index:70;corner-shape:round;background:var(--dsw-alias-button-floating-fill,#ffffff);--dsw-elevation-stroke-color:var(--dsw-alias-border-l3,#d7dbe3);box-shadow:var(--dsw-elevation-panel,0 4px 14px rgba(0,0,0,.18));color:var(--dsw-alias-label-primary,#1f2023);font:var(--dsw-font-xs-13,500 13px/1.4 inherit);cursor:pointer;border:none;border-radius:999px;padding:5px 10px}',
       '.rs-selbar:hover{background:var(--dsw-alias-button-floating-hover,#eef1f6)}',
       '.rs-selbar:focus-visible{background:var(--dsw-alias-button-floating-hover,#eef1f6);outline:2px solid var(--primary,#2f6fed);outline-offset:2px}',
