@@ -1093,6 +1093,22 @@
           }
         }
 
+        /**
+         * 一步到位：把这段引用发进对话，并要求 agent 用 rs_revision_card 出卡片。
+         * 用户不需要知道工具名，也不会只拿到一段纯文字。
+         */
+        function quoteToChatAskCard() {
+          if (!sel) return
+          var payload = selectionPayload(sel.text)
+          var body = String(payload.text || '').split('\n').map(function (line) { return '> ' + line }).join('\n')
+          var message = body + (payload.label ? '\n>\n> 来源：' + payload.label : '')
+            + '\n\n请就上面引用的这一段给出 2~3 个改写方案，用 rs_revision_card 出卡片（一个调用带 variants，推荐方案在 label 里写「推荐」），不要用 visualize，也不要只写文字。'
+          setSel(null)
+          var ok = false
+          try { ok = appendAndSend(ctx, sessionId, message) } catch (error) { console.warn('[research-studio] ask card failed:', error) }
+          flash(ok ? '已发送：请它用卡片给方案' : '指令没发出去，请在输入框补一句「用卡片给我方案」')
+        }
+
         function quoteToChat() {
           if (!sel) return
           var payload = selectionPayload(sel.text)
@@ -1170,11 +1186,16 @@
         }
         // 与 DSH 消息引用（message-quotes）同款的划选胶囊
         var selbar = sel
-          ? h('button', {
-              className: 'rs-selbar',
-              style: { left: sel.left, top: sel.top },
-              onClick: quoteToChat
-            }, '引用文本')
+          ? h('div', { className: 'rs-selbar-wrap', style: { left: sel.left, top: sel.top } },
+              h('button', {
+                className: 'rs-selbar',
+                onClick: quoteToChat
+              }, '引用文本'),
+              h('button', {
+                className: 'rs-selbar rs-selbar-alt',
+                onClick: quoteToChatAskCard
+              }, '出卡片方案')
+            )
           : null
 
         // ── 文件树（DSH 原生树组件，自己画只作兜底） ──
