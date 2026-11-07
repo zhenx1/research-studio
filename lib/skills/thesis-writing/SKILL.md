@@ -1,4 +1,4 @@
-﻿---
+---
 name: thesis-writing
 description: |
   中文学位论文正文的写作与改稿规范，同时是 Research Studio 写作台「引用段落修订」的执行协议。
