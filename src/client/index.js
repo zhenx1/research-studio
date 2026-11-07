@@ -178,6 +178,7 @@ window.__ModuleLoader__.load({
       // 设置页（限额 / 外部进程）
       SettingsPage: ResearchStudioSettings,
       installSettingsSection: installSettingsSection,
+      cardClassName: cardClassName,
       // KaTeX 懒加载（smoke 用它验证「未加载走兜底、加载后走 KaTeX」）
       loadKatex: loadKatex,
       katexState: katexState,

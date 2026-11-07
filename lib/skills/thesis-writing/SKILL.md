@@ -1,4 +1,4 @@
----
+﻿---
 name: thesis-writing
 description: |
   中文学位论文正文的写作与改稿规范，同时是 Research Studio 写作台「引用段落修订」的执行协议。
@@ -83,6 +83,7 @@ python "<本技能目录>/scripts/check_style.py" <目标.md>
 | `references/03-layout-and-numbers.md` | 空格、全角标点、公式、量与单位、数字、缩写、文献、文件行尾 | 校对与 md 转 docx |
 | `references/04-figures-tables.md` | 三线表、图件规格、题注编号、引用位置、配色、脚本可复现、目录归类 | 做图做表与题注 |
 | `references/05-rewrite-examples.md` | 整段改写对照，含违例诊断与逐条改法 | 拿不准某句怎么改时 |
+| `references/card-styles.md` | 卡片 style 预设（whale / paper / terminal）与选用规则 | 需要换卡片观感时 |
 | `references/06-quote-revision.md` | 写作台引用修订的完整协议（三段式、卡片模板、按钮回传、撤回、多方案、边界情况） | 处理「来源：文件:行号」引用块时 |
 
 ## 五、常见误判与边界
@@ -141,6 +142,8 @@ rs_revision_card(file="第三章.md", line=11, after="改后的整段全文")   
 ```
 
 它由插件自己渲染成一张卡片（预置模板：标题带 `文件:行`、正文是改后全文、按钮「确定并修改 / 弃用」），**不需要也不要**自己写 HTML、iframe 或调 `visualize`。按钮**不直接改文件**：点一下会让写作台把「采用上面的修改（文件:行）执行…」自动发回对话，由我执行——因为改一个术语常常要同步动前后句，原子替换做不到。
+
+可选 `style`：`whale`（默认，中性）/ `paper`（稿件纸面，衬线）/ `terminal`（深色等宽）；只换观感不换结构，见 `references/card-styles.md`。`variant="A"` 与 `style` 可同时给。
 
 卡片渲染不出来时的兜底：贴 `references/06-quote-revision.md` 里的内联模板（固定 4 个值）。
 

@@ -8,6 +8,12 @@
      * 结果的 meta；这里按预置模板把它画成卡片。模型侧只发参数，不写 HTML。
      */
     var RS_CARD_TOOL = 'rs_revision_card'
+    /** 预置卡片风格（对齐 visualize 的 style preset 思路：只换 CSS，不换结构）。 */
+    var RS_CARD_STYLES = ['whale', 'paper', 'terminal']
+    function cardClassName(style) {
+      var id = String(style || '')
+      return RS_CARD_STYLES.indexOf(id) >= 0 && id !== 'whale' ? 'rs-card rs-card--' + id : 'rs-card'
+    }
 
     function cardPayload(block) {
       try {
@@ -16,7 +22,7 @@
         if (typeof raw === 'string' && raw.trim()) {
           var parsed = JSON.parse(raw)
           if (parsed && parsed.file) {
-            return { kind: 'rs-revision', file: String(parsed.file), line: Number(parsed.line) || 0, after: String(parsed.after || ''), variant: String(parsed.variant || '') }
+            return { kind: 'rs-revision', file: String(parsed.file), line: Number(parsed.line) || 0, after: String(parsed.after || ''), variant: String(parsed.variant || ''), style: String(parsed.style || '') }
           }
         }
       } catch { /* 参数还没到齐 → 下面给占位 */ }

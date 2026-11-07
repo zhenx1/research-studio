@@ -1,4 +1,4 @@
-// 浏览器半部的本地单测：注册契约 + Markdown 引擎 + 首屏渲染。
+﻿// 浏览器半部的本地单测：注册契约 + Markdown 引擎 + 首屏渲染。
 // 运行：node test/smoke.mjs
 import { readFileSync } from 'node:fs'
 import { createContext, runInContext } from 'node:vm'
@@ -465,5 +465,12 @@ assert(mod.inject.includes('configForms'), 'inject 声明 configForms')
   })
   assert(skipped.length === 0, '没有 configForms 时不注册设置页')
 }
+
+// ── 卡片风格预设：只换 class，不换结构 ───────────────────────────────
+assert(t.cardClassName('') === 'rs-card', '默认风格不加修饰类')
+assert(t.cardClassName('whale') === 'rs-card', 'whale 等于默认')
+assert(t.cardClassName('paper') === 'rs-card rs-card--paper', 'paper 走纸面类')
+assert(t.cardClassName('terminal') === 'rs-card rs-card--terminal', 'terminal 走终端类')
+assert(t.cardClassName('javascript:alert(1)') === 'rs-card', '未知风格被忽略（不会拼进 class）')
 
 console.log('\n全部通过。')

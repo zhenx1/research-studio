@@ -1,4 +1,4 @@
-// Host 半部的本地单测：/research-studio 的八条 exact 路由 + vendor 静态资源、读写、边界拒绝与并发冲突。
+﻿// Host 半部的本地单测：/research-studio 的八条 exact 路由 + vendor 静态资源、读写、边界拒绝与并发冲突。
 // 运行：node test/host.mjs
 import {
   copyFileSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, symlinkSync
@@ -495,6 +495,31 @@ if (view.status === 200) {
 
   const unknown = await invoke('GET', '/research-studio/card?type=../lib/index.js')
   assert(unknown.status === 404, '非白名单卡片类型被拒绝')
+}
+
+
+// ── 改稿卡片工具：注册了 rs_revision_card，且 schema 带 style 预设 ────────
+{
+  const captured = []
+  const toolCtx = {
+    webServer: { register: () => () => {} },
+    effect: (fn) => { fn() },
+    on: () => () => {},
+    get: (name) => (name === 'tools'
+      ? { register: (def) => { captured.push(def); return () => {} } }
+      : name === 'skills' ? { register: () => () => {} }
+        : name === 'systemPrompt' ? { section: () => () => {} }
+          : undefined)
+  }
+  apply(toolCtx, {})
+  const card = captured.find((d) => d.name === 'rs_revision_card')
+  assert(!!card, '注册了 rs_revision_card 工具')
+  assert(!!card.parameters && !!card.parameters.properties && !!card.parameters.properties.after, '工具参数含 after')
+  const style = card.parameters.properties.style
+  assert(style && Array.isArray(style.enum) && style.enum.join(',') === 'whale,paper,terminal', 'style 参数是三种预设的枚举')
+  assert(typeof card.output.presentationMeta === 'function', 'output.presentationMeta 存在（卡片数据来源）')
+  const meta = card.output.presentationMeta({}, { file: 'a.md', line: 3, after: 'x', style: 'paper' })
+  assert(meta.kind === 'rs-revision' && meta.style === 'paper', 'meta 里带 kind 与 style')
 }
 
 console.log('\n全部通过。')
