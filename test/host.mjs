@@ -143,6 +143,10 @@ const thesisPolicy = registeredSections.find((s) => s.name === 'research-studio/
 assert(!!thesisPolicy, '注册了 thesis-writing 提示词段落')
 assert(/thesis-writing/.test(thesisPolicy.text), 'thesis 提示词点名了技能')
 assert(/来源/.test(thesisPolicy.text) && /润色|章节小结/.test(thesisPolicy.text), 'thesis 提示词覆盖引用改稿与正文写作两类触发')
+// 这条是用户反馈"太积极、直接改不给方案"后的硬约束，必须出现在提示词里
+assert(/先给方案/.test(thesisPolicy.text) && /等确认|没确认就不要改文件/.test(thesisPolicy.text), 'thesis 提示词要求先给方案再落盘')
+assert(/第一拍/.test(thesisPolicy.text) && /第二拍/.test(thesisPolicy.text), 'thesis 提示词写明两拍节奏')
+assert(/优先于/.test(thesisPolicy.text) && /先做再说|少问多做/.test(thesisPolicy.text), 'thesis 提示词声明该规则优先于"少问多做"')
 assert(typeof thesisPolicy.order === 'number' && Number.isFinite(thesisPolicy.order), 'thesis 段落 order 有限数值')
 
 // ── R11-1：未命中的路径不由本插件应答，方法不匹配给 405 ─────────────────
