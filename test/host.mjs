@@ -517,6 +517,10 @@ if (view.status === 200) {
   assert(!!card.parameters && !!card.parameters.properties && !!card.parameters.properties.after, '工具参数含 after')
   const style = card.parameters.properties.style
   assert(style && Array.isArray(style.enum) && style.enum.join(',') === 'whale,paper,terminal', 'style 参数是三种预设的枚举')
+  assert(!!card.parameters.properties.variants && card.parameters.properties.variants.type === 'array', 'variants 参数存在（多方案）')
+  assert(!card.parameters.required.includes('after'), 'after 不再是必填（多方案时用 variants）')
+  const multi = card.output.presentationMeta({}, { file: 'a.md', line: 3, variants: [{ id: 'A', after: 'x' }] })
+  assert(Array.isArray(multi.variants) && multi.variants.length === 1, 'meta 里带 variants')
   assert(typeof card.output.presentationMeta === 'function', 'output.presentationMeta 存在（卡片数据来源）')
   const meta = card.output.presentationMeta({}, { file: 'a.md', line: 3, after: 'x', style: 'paper' })
   assert(meta.kind === 'rs-revision' && meta.style === 'paper', 'meta 里带 kind 与 style')

@@ -4,8 +4,11 @@
     // ───────────────── 改稿卡片：tool.call.toolview 渲染器 ─────────────────
 
     /**
-     * 模型调用 `rs_revision_card` 时，Host 把 {file,line,after,variant} 投影成
+     * 模型调用 `rs_revision_card` 时，Host 把 {file,line,after|variants,style} 投影成
      * 结果的 meta；这里按预置模板把它画成卡片。模型侧只发参数，不写 HTML。
+     *
+     * 多方案：一次调用带 `variants: [{ id, label?, after }]`，卡片顶上出标签页，
+     * 用户逐个看、逐个就地改，点确认时发回「采用方案 X + 我改过的那一段」。
      */
     var RS_CARD_TOOL = 'rs_revision_card'
     /** 预置卡片风格（对齐 visualize 的 style preset 思路：只换 CSS，不换结构）。 */
@@ -15,25 +18,46 @@
       return RS_CARD_STYLES.indexOf(id) >= 0 && id !== 'whale' ? 'rs-card rs-card--' + id : 'rs-card'
     }
 
+    /** 统一成 { file, line, style, variants: [{ id, label, after }] }，单方案也是一条。 */
+    function normalizeCard(payload) {
+      if (!payload || !payload.file) return null
+      var variants = []
+      if (Array.isArray(payload.variants)) {
+        payload.variants.forEach(function (item, index) {
+          if (!item) return
+          var id = String(item.id || String.fromCharCode(65 + index))
+          variants.push({ id: id, label: String(item.label || ''), after: String(item.after == null ? '' : item.after) })
+        })
+      }
+      if (!variants.length) {
+        variants.push({ id: String(payload.variant || ''), label: '', after: String(payload.after == null ? '' : payload.after) })
+      }
+      return {
+        file: String(payload.file),
+        line: Number(payload.line) || 0,
+        style: String(payload.style || ''),
+        variants: variants
+      }
+    }
+
     function cardPayload(block) {
       try {
-        if (block && block.meta && typeof block.meta === 'object' && block.meta.kind === 'rs-revision') return block.meta
+        if (block && block.meta && typeof block.meta === 'object' && block.meta.kind === 'rs-revision') return normalizeCard(block.meta)
         var raw = block && (block.argsRaw || (block.call && block.call.argsRaw))
         if (typeof raw === 'string' && raw.trim()) {
-          var parsed = JSON.parse(raw)
-          if (parsed && parsed.file) {
-            return { kind: 'rs-revision', file: String(parsed.file), line: Number(parsed.line) || 0, after: String(parsed.after || ''), variant: String(parsed.variant || ''), style: String(parsed.style || '') }
-          }
+          return normalizeCard(JSON.parse(raw))
         }
       } catch { /* 参数还没到齐 → 下面给占位 */ }
       return null
     }
 
-    /** 卡片正文允许用户就地改：发送时以编辑后的文本为准（这是临时草稿，不落盘）。 */
-    function cardMessage(label, text) {
+    /** 卡片正文允许用户就地改：发送时以编辑后的文本为准（临时草稿，不落盘）。 */
+    function cardMessage(label, text, variantId) {
       var body = String(text == null ? '' : text).replace(/\s+$/, '')
-      if (!body) return '采用上面的修改（' + label + '）执行。若相邻段落需要同步调整，一并改；改完给出改动内容对比。'
-      return '采用上面的修改（' + label + '）执行，以我在卡片里改过的这段为准：\n\n---\n' + body + '\n---\n\n若相邻段落需要同步调整，一并改；改完给出改动内容对比。'
+      var which = variantId ? '方案 ' + variantId : '上面的修改'
+      var head = '采用' + which + '（' + label + '）执行'
+      if (!body) return head + '。若相邻段落需要同步调整，一并改；改完给出改动内容对比。'
+      return head + '，以我在卡片里改过的这段为准：\n\n---\n' + body + '\n---\n\n若相邻段落需要同步调整，一并改；改完给出改动内容对比。'
     }
 
     function RevisionCardView(props) {
@@ -41,20 +65,43 @@
       var block = props && props.block
       var payload = cardPayload(block)
       var sessionId = (props && props.sessionId) || bridge.sessionId || ''
-      var pair = React.useState('idle')
-      var state = pair[0]
-      var setState = pair[1]
+      var statePair = React.useState('idle')
+      var state = statePair[0]
+      var setState = statePair[1]
+      var activePair = React.useState(0)
+      var active = activePair[0]
+      var setActive = activePair[1]
       var bodyRef = React.useRef(null)
+      /** 每个方案各自的草稿：切标签不丢改动。 */
+      var draftsRef = React.useRef({})
       var seededRef = React.useRef('')
 
-      // 正文只在 payload 变化时写一次：用 ref 直接赋值，避免受控更新打断用户输入
+      var variants = payload ? payload.variants : []
+      var current = variants[active] || variants[0] || null
+      var seededKey = payload ? (payload.file + ':' + payload.line + '#' + (current ? current.id : '') + '#' + (current ? current.after : '')) : ''
+
+      /** 把当前正文写回草稿表（切换标签 / 发送前调用）。 */
+      function stash() {
+        if (!current) return
+        var el = bodyRef.current
+        var text = el ? String(el.innerText || el.textContent || '') : ''
+        draftsRef.current[current.id] = text
+      }
+
+      function textOf(variant) {
+        if (!variant) return ''
+        var draft = draftsRef.current[variant.id]
+        return draft === undefined ? variant.after : draft
+      }
+
+      // 切换方案 / 首次渲染：把该方案的文本灌进可编辑区
       React.useEffect(function () {
-        if (!payload) return
-        if (seededRef.current === payload.after) return
-        seededRef.current = payload.after
-        if (bodyRef.current) bodyRef.current.textContent = payload.after
+        if (!payload || !current) return
+        if (seededRef.current === seededKey) return
+        seededRef.current = seededKey
+        if (bodyRef.current) bodyRef.current.textContent = textOf(current)
         // eslint-disable-next-line react-hooks/exhaustive-deps
-      }, [payload && payload.after])
+      }, [seededKey])
 
       if (!payload) {
         return h('div', { className: 'rs-card rs-card-wait' }, '修改内容 · 正在生成…')
@@ -66,6 +113,33 @@
         try { ok = appendAndSend(ctx || bridge.ctx, sessionId, text) } catch (error) { console.warn('[research-studio] card send failed:', error) }
         setState(ok ? 'sent' : 'failed')
       }
+
+      function switchTo(index) {
+        stash()
+        setActive(index)
+        setState('idle')
+      }
+
+      function restoreCurrent() {
+        if (!current) return
+        delete draftsRef.current[current.id]
+        if (bodyRef.current) bodyRef.current.textContent = current.after
+      }
+
+      var tabs = variants.length > 1
+        ? h('div', { className: 'rs-card-tabs', role: 'tablist' },
+            variants.map(function (variant, index) {
+              return h('button', {
+                key: variant.id || index,
+                type: 'button',
+                role: 'tab',
+                'aria-selected': index === active ? 'true' : 'false',
+                className: 'rs-card-tab' + (index === active ? ' rs-card-tab-active' : ''),
+                onClick: function () { switchTo(index) }
+              }, variant.label || ('方案 ' + (variant.id || String.fromCharCode(65 + index))))
+            })
+          )
+        : null
 
       var footer = null
       if (state === 'sent') {
@@ -80,7 +154,7 @@
             onClick: function () {
               var el = bodyRef.current
               var edited = el ? String(el.innerText || el.textContent || '') : ''
-              send(cardMessage(label, edited.trim() ? edited : payload.after))
+              send(cardMessage(label, edited.trim() ? edited : (current ? current.after : ''), variants.length > 1 ? (current.id || '') : ''))
             }
           }, '确定并修改'),
           h('button', {
@@ -91,25 +165,25 @@
           h('button', {
             type: 'button',
             className: 'rs-card-btn rs-card-ghost',
-            onClick: function () {
-              if (bodyRef.current) bodyRef.current.textContent = payload.after
-            }
+            onClick: restoreCurrent
           }, '还原'),
           h('span', { className: 'rs-card-note' }, '正文可直接改 · 未落盘')
         )
       }
 
-      return h('div', { className: 'rs-card' },
+      return h('div', { className: cardClassName(payload.style) },
         h('div', { className: 'rs-card-head' },
           h('b', null, '修改内容'),
-          h('span', { className: 'rs-card-src' }, label + (payload.variant ? ' · 方案 ' + payload.variant : ''))
+          h('span', { className: 'rs-card-src' }, label + (current && current.label ? ' · ' + current.label : ''))
         ),
+        tabs,
         h('div', {
           className: 'rs-card-body rs-card-editable',
           ref: bodyRef,
           contentEditable: true,
           suppressContentEditableWarning: true,
           spellCheck: false,
+          onBlur: stash,
           title: '可以直接在这里改，改完点「确定并修改」'
         }),
         h('div', { className: 'rs-card-foot' }, footer)
@@ -125,5 +199,5 @@
             return h(RevisionCardView, Object.assign({ ctx: ctx }, props))
           })
         })
-      }, 'dsh-research-studio: revision card view')
+      }, 'dsh-research-studio: card view')
     }

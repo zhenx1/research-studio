@@ -41,6 +41,33 @@ const card = (style, label, body, variant = '') => `
 
 const body = '受载含瓦斯煤岩钻孔过程中，孔周煤体的破坏并非瞬时完成：钻头切削首先在孔壁形成应力集中带，随后瓦斯压力梯度驱动裂隙扩展，最终表现为孔口涌出速率的阶跃上升。'
 
+// 多方案卡片：顶部标签页 + 每个方案各自的正文（切标签保留改动）
+const multi = (label, variants) => `
+  <section class="demo">
+    <h3>多方案（variants）· 一次调用出一张带标签页的卡</h3>
+    <div class="rs-card">
+      <div class="rs-card-head"><b>修改内容</b><span class="rs-card-src">${label} · ${variants[0].label}</span></div>
+      <div class="rs-card-tabs" role="tablist">
+        ${variants.map((v, i) => `<button type="button" role="tab" aria-selected="${i === 0}" class="rs-card-tab${i === 0 ? ' rs-card-tab-active' : ''}">${v.label}</button>`).join('')}
+      </div>
+      <div class="rs-card-body rs-card-editable" contenteditable="true">${variants[0].after}</div>
+      <div class="rs-card-foot">
+        <span class="rs-card-actions">
+          <button type="button" class="rs-card-btn rs-card-primary">确定并修改</button>
+          <button type="button" class="rs-card-btn">弃用</button>
+          <button type="button" class="rs-card-btn rs-card-ghost">还原</button>
+          <span class="rs-card-note">正文可直接改 · 未落盘</span>
+        </span>
+      </div>
+    </div>
+  </section>`
+
+const multiVariants = [
+  { label: 'A · 保守润色', after: '受载含瓦斯煤岩钻孔过程中，孔周煤体的破坏并非瞬时完成：钻头切削先在孔壁形成应力集中带，随后瓦斯压力梯度驱动裂隙扩展，孔口涌出速率随之阶跃上升。' },
+  { label: 'B · 结构重排（推荐）', after: '孔周煤体的破坏是分阶段完成的。钻头切削首先在孔壁形成应力集中带，裂隙在瓦斯压力梯度下扩展，最终表现为孔口涌出速率的阶跃上升；三个阶段在时间上并不重叠。' },
+  { label: 'C · 换论述角度', after: '若把孔周煤体视为承压结构，则钻孔相当于一次局部卸压：应力集中、裂隙扩展与瓦斯解吸依次发生，孔口涌出速率的阶跃正是这一过程的宏观表现。' }
+]
+
 const html = `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><title>Research Studio · 卡片风格预览</title>
 <style>
@@ -62,6 +89,7 @@ const html = `<!doctype html>
   ${card('whale', '第三章.md:11', body)}
   ${card('paper', '第三章.md:11', body)}
   ${card('terminal', '第三章.md:11', body, 'A')}
+  ${multi('第三章.md:11', multiVariants)}
 </body></html>`
 
 writeFileSync(dark ? 'test/card-style-preview-dark.html' : 'test/card-style-preview.html', html, 'utf8')

@@ -39,6 +39,10 @@
 .rs-card-editable:hover{background:light-dark(rgba(15,23,42,.03),rgba(255,255,255,.04))}
 .rs-card-editable:focus{box-shadow:inset 0 0 0 1px var(--dsw-alias-brand-primary,var(--foreground))}
 .rs-card-ghost{opacity:.75}
+.rs-card-tabs{display:flex;gap:4px;padding:8px 10px 0;flex-wrap:wrap}
+.rs-card-tab{height:28px;padding:0 10px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--dsw-alias-label-secondary,var(--muted-foreground));font:inherit;font-size:12.5px;cursor:pointer}
+.rs-card-tab:hover{background:light-dark(rgba(15,23,42,.05),rgba(255,255,255,.06))}
+.rs-card-tab-active{color:var(--dsw-alias-label-primary,inherit);background:light-dark(rgba(15,23,42,.07),rgba(255,255,255,.1));border-color:var(--dsw-alias-border-l1,rgba(15,23,42,.08))}
 .rs-card-body{padding:10px 14px;white-space:pre-wrap;word-break:break-word;max-height:320px;overflow:auto}
 .rs-card-foot{display:flex;align-items:center;gap:8px;padding:10px 14px;border-top:1px solid var(--dsw-alias-border-l1,light-dark(rgba(15,23,42,.08),rgba(255,255,255,.09)))}
 .rs-card-actions{display:flex;align-items:center;gap:8px}
@@ -89,6 +93,25 @@
     <div class="rs-card rs-card--terminal">
       <div class="rs-card-head"><b>修改内容</b><span class="rs-card-src">第三章.md:11 · 方案 A</span></div>
       <div class="rs-card-body rs-card-editable" contenteditable="true">受载含瓦斯煤岩钻孔过程中，孔周煤体的破坏并非瞬时完成：钻头切削首先在孔壁形成应力集中带，随后瓦斯压力梯度驱动裂隙扩展，最终表现为孔口涌出速率的阶跃上升。</div>
+      <div class="rs-card-foot">
+        <span class="rs-card-actions">
+          <button type="button" class="rs-card-btn rs-card-primary">确定并修改</button>
+          <button type="button" class="rs-card-btn">弃用</button>
+          <button type="button" class="rs-card-btn rs-card-ghost">还原</button>
+          <span class="rs-card-note">正文可直接改 · 未落盘</span>
+        </span>
+      </div>
+    </div>
+  </section>
+  
+  <section class="demo">
+    <h3>多方案（variants）· 一次调用出一张带标签页的卡</h3>
+    <div class="rs-card">
+      <div class="rs-card-head"><b>修改内容</b><span class="rs-card-src">第三章.md:11 · A · 保守润色</span></div>
+      <div class="rs-card-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected="true" class="rs-card-tab rs-card-tab-active">A · 保守润色</button><button type="button" role="tab" aria-selected="false" class="rs-card-tab">B · 结构重排（推荐）</button><button type="button" role="tab" aria-selected="false" class="rs-card-tab">C · 换论述角度</button>
+      </div>
+      <div class="rs-card-body rs-card-editable" contenteditable="true">受载含瓦斯煤岩钻孔过程中，孔周煤体的破坏并非瞬时完成：钻头切削先在孔壁形成应力集中带，随后瓦斯压力梯度驱动裂隙扩展，孔口涌出速率随之阶跃上升。</div>
       <div class="rs-card-foot">
         <span class="rs-card-actions">
           <button type="button" class="rs-card-btn rs-card-primary">确定并修改</button>
