@@ -1,4 +1,4 @@
-﻿// Host 半部的本地单测：/research-studio 的八条 exact 路由 + vendor 静态资源、读写、边界拒绝与并发冲突。
+// Host 半部的本地单测：/research-studio 的八条 exact 路由 + vendor 静态资源、读写、边界拒绝与并发冲突。
 // 运行：node test/host.mjs
 import {
   copyFileSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, symlinkSync

@@ -1,4 +1,4 @@
-﻿// 浏览器半部的本地单测：注册契约 + Markdown 引擎 + 首屏渲染。
+// 浏览器半部的本地单测：注册契约 + Markdown 引擎 + 首屏渲染。
 // 运行：node test/smoke.mjs
 import { readFileSync } from 'node:fs'
 import { createContext, runInContext } from 'node:vm'
