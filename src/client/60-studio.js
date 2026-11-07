@@ -352,6 +352,24 @@
             })
         }
 
+        /**
+         * 刷新整棵可见的树：根 + 所有已展开目录。
+         * 不能只 setChildren({})——那样已展开的目录会保留 expanded 标记却失去缓存，
+         * 在树上表现为"展开着但下面空了"，点收起再展开才有内容。
+         */
+        function refreshTree() {
+          var dirs = [rootAbs]
+          Object.keys(expanded).forEach(function (dir) {
+            if (expanded[dir] && dirs.indexOf(dir) < 0) dirs.push(dir)
+          })
+          setLoadingDir(function (m) {
+            var n = Object.assign({}, m)
+            dirs.forEach(function (dir) { n[dir] = true })
+            return n
+          })
+          return Promise.all(dirs.map(function (dir) { return loadDir(dir) }))
+        }
+
         function loadDir(dir) {
           setLoadingDir(function (m) { var n = Object.assign({}, m); n[dir] = true; return n })
           return listDir(dir)
@@ -471,6 +489,21 @@
           loadDir(rootAbs)
           // eslint-disable-next-line react-hooks/exhaustive-deps
         }), [sessionId])
+
+        /**
+         * 已展开但还没有子项缓存的目录，立即补一次加载。
+         * 覆盖三种情况：刷新后缓存被清、切会话恢复时 expanded 先于数据到达、
+         * 以及任何"展开着却是空"的中间态。loadingDir 挡住重复请求，加载完就停。
+         */
+        React.useEffect(guarded('fill-expanded', function () {
+          if (screen !== 'tree' || !sessionId) return
+          Object.keys(expanded).forEach(function (dir) {
+            if (!expanded[dir]) return
+            if (children[dir] || loadingDir[dir]) return
+            loadDir(dir)
+          })
+          // eslint-disable-next-line react-hooks/exhaustive-deps
+        }), [screen, sessionId, expanded, children, loadingDir, rootAbs])
 
         // 切走再切回来：把上次打开的文件重新载入（走 openEntry，复用取正文/预览/标签的完整链路）
         var restoredRef = React.useRef(false)
@@ -1176,7 +1209,21 @@
                   }
                 }, '@')
               ))
-              if (isDir && isOpen) walk(childAbs, depth + 1)
+              if (isDir && isOpen) {
+                if (children[childAbs]) {
+                  walk(childAbs, depth + 1)
+                } else {
+                  // 展开着却没有子项缓存：给一句明确的状态，别让它看起来是空目录
+                  rows.push(h('div', {
+                    key: childAbs + ':placeholder',
+                    className: 'rs-row rs-row-ph',
+                    style: { paddingLeft: 6 + (depth + 1) * 13 + 'px' }
+                  },
+                    h('span', { className: 'rs-caret' }, ''),
+                    h('span', { className: 'rs-n' }, loadingDir[childAbs] ? '加载中…' : '这一层还没读到内容，点右上角刷新重试')
+                  ))
+                }
+              }
             })
           })(rootAbs, 0)
 
@@ -1220,7 +1267,7 @@
           return safeRender(function () {
             return h('div', { className: 'rs-root' },
               renderTabs(h('span', { className: 'rs-tools' },
-                refreshButton('刷新文件列表', function () { setChildren({}); loadDir(rootAbs) })
+                refreshButton('刷新文件列表', function () { void refreshTree() })
               )),
               !ready ? h('div', { className: 'rs-warn' }, '保存通道未就绪：可浏览和引用，但改不了文件。') : null,
               treeError ? h('div', { className: 'rs-warn' }, treeError) : null,

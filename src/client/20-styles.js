@@ -135,6 +135,8 @@
       '.rs-at{flex:none;display:inline-flex;align-items:center;height:20px;padding:0 8px;border:1px solid var(--dsw-alias-border-l1,var(--border));border-radius:999px;background:var(--dsw-alias-bg-layer-2,light-dark(rgba(15,23,42,.04),rgba(255,255,255,.06)));color:var(--dsw-alias-label-tertiary,var(--muted-foreground));font:var(--dsw-font-xxxs-strong-11,600 11px/1.2 var(--font-sans,system-ui));cursor:pointer;white-space:nowrap}',
 
       '.rs-at:hover{background:var(--dsw-alias-interactive-bg-hover,light-dark(rgba(15,23,42,.09),rgba(255,255,255,.12)));color:var(--dsw-alias-label-primary,var(--foreground))}',
+      '.rs-row-ph{cursor:default;color:var(--dsw-alias-label-secondary,var(--muted-foreground))}',
+      '.rs-row-ph .rs-n{font-style:italic}',
       '.rs-empty{padding:22px 14px;color:var(--muted-foreground);font-size:12.5px;line-height:1.7}',
       '.rs-empty code{font-family:var(--font-mono,monospace);font-size:11.5px;word-break:break-all}',
 
