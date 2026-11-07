@@ -492,6 +492,16 @@ if (view.status === 200) {
   assert(/确定并修改/.test(String(card.body)), '卡片模板里带「确定并修改」按钮')
   assert(/postMessage/.test(String(card.body)), '卡片模板带 postMessage 回传逻辑')
   assert(!/https?:\/\//.test(String(card.body).replace(/http:\/\/www\.w3\.org[^"']*/g, '')), '卡片模板不引用外部资源')
+}
+
+// ── /ping 的 docxAudit：包内副本必须能被探测到（仓库根同名目录已删除） ──
+{
+  const ping = await invoke('GET', '/research-studio/ping')
+  const value = ping.body.value
+  assert(
+    typeof value.paths.docxAudit === 'string' && value.paths.docxAudit.endsWith('docx_audit.py'),
+    'docxAudit 指向真实文件：' + value.paths.docxAudit
+  )
 
   const unknown = await invoke('GET', '/research-studio/card?type=../lib/index.js')
   assert(unknown.status === 404, '非白名单卡片类型被拒绝')

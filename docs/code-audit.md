@@ -252,9 +252,10 @@ mtime 佐证：`lib\word2md\word_to_md.py` = 2026-11-06 21:28；`word_to_md_thes
 两份都在被使用，但语义不同：
 
 - `lib/skills/` 是**随包发布的源**，`lib/index.js:50-93` 启动时把它同步到 `~/.dsh/skills/`；
-- 仓库根的 `docx-precise-edit/` 是**工作区内的副本**，被 `lib/index.js:266-271` 的 `/ping` 用来探测 `docx-precise-edit/scripts/docx_audit.py` 是否存在于当前工作区（`pingRoot` 下 `access` 成功才回填 `paths.docxAudit`），同时 `client.js:54` 的 `TOOLS.docxAudit` 默认值也指向它。
+- ~~仓库根的 `docx-precise-edit/` 是工作区内的副本~~ **已于 2026-11-07 删除**：`/ping` 探测工作区脚本时同样能在
+  `lib/skills/docx-precise-edit/scripts/docx_audit.py` 找到，且两份 9 个文件逐一哈希一致，留着只会分叉。
 
-风险：两者是**内容相同但无同步机制**的两份，一旦只改一份，`/ping` 下发的绝对路径与插件实际安装的技能就会分叉。这两份的 147 KB 都在 `files: ["lib/"]` 之外/之内各一份，等于同一资产入库两次。
+风险已消除：现在只有 `lib/skills/docx-precise-edit/` 一份，`/ping` 的 `paths.docxAudit` 与运行期技能指向同一出处。
 
 ### 2.6 KaTeX 供应商产物 vs `vendor/katex`
 

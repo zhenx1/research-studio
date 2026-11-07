@@ -22,4 +22,6 @@ test/layout.html
 .vscode/
 .idea/
 Thumbs.db
-desktop.ini
+desktop.ini# ── 运行时产物（word2md 自建 logs、Python 字节码）────────────────
+lib/word2md/logs/
+lib/**/__pycache__/
