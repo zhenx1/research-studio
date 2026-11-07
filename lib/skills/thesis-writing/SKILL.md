@@ -134,15 +134,15 @@ python "<本技能目录>/scripts/check_style.py" <目标.md>
 
 ### 7.3 卡片与按钮
 
-「修改内容」默认用**预置卡片**：不要现场生成 HTML/JS，只调 `visualize` 写一行 iframe——
+「修改内容」用工具 **`rs_revision_card`**：
 
-```html
-<iframe src="/research-studio/card?type=revision&l=第三章.md:11&s=<会话id>&t=<改后全文，URL 编码>" style="width:100%;height:200px;border:0"></iframe>
+```
+rs_revision_card(file="第三章.md", line=11, after="改后的整段全文")   # 可选 variant="A"
 ```
 
-卡片本体（排版、`确定并修改` / `弃用` / `撤回这次修改` 按钮、状态行、postMessage 回传）都由插件托管在 `/research-studio/card`，模板随插件发布，改样式不用改提示词。按钮**不直接改文件**：点一下会让写作台把指令自动提交回来，由我执行——因为改一个术语常常要同步动前后句，原子替换做不到。
+它由插件自己渲染成一张卡片（预置模板：标题带 `文件:行`、正文是改后全文、按钮「确定并修改 / 弃用」），**不需要也不要**自己写 HTML、iframe 或调 `visualize`。按钮**不直接改文件**：点一下会让写作台把「采用上面的修改（文件:行）执行…」自动发回对话，由我执行——因为改一个术语常常要同步动前后句，原子替换做不到。
 
-卡片渲染不出来（宿主禁 iframe 等）时的兜底：贴 `references/06-quote-revision.md` 里的内联模板（固定 4 个值）。
+卡片渲染不出来时的兜底：贴 `references/06-quote-revision.md` 里的内联模板（固定 4 个值）。
 
 ### 7.4 边界情况
 

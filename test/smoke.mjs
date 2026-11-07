@@ -67,7 +67,9 @@ assert(def.guide[0].title() === 'Research Studio', '卡片标题 Research Studio
 assert(typeof def.guide[0].order === 'number', '卡片有排序')
 assert(typeof def.guide[0].icon === 'function', '卡片有图标组件')
 
-assert(bodies.length === 1 && bodies[0].key === 'dsh-research-studio', 'body 注册在 sidebar.right.pane.tab 的 id 键上')
+const paneBodies = bodies.filter((b) => b.key === 'dsh-research-studio')
+assert(paneBodies.length === 1, 'body 注册在 sidebar.right.pane.tab 的 id 键上')
+assert(bodies.some((b) => b.key === 'rs_revision_card'), '同时注册了改稿卡片的 toolview（rs_revision_card）')
 assert(typeof bodyComponent === 'function', 'body 是组件')
 
 // ── Markdown 引擎 ───────────────────────────────────────────────────────

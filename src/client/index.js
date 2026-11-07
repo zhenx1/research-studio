@@ -83,6 +83,8 @@ window.__ModuleLoader__.load({
     // @include 50-bridge.js
     // @include 60-studio.js
     // @include 70-settings.js
+    // @include 80-card.js
+
     // ─────────────────────────────── 注册 ───────────────────────────────
 
     function icon(props) {
@@ -127,6 +129,7 @@ window.__ModuleLoader__.load({
       }, 'dsh-research-studio: tab type')
 
       installRevisionBridge(ctx)
+      installCardToolView(ctx)
       // 设置 → Research Studio：限额与外部进程（Config 的 volatile 字段）
       installSettingsSection(ctx)
       // KaTeX 外部懒加载：不阻塞页签注册，加载完成后由页签自己重绘
