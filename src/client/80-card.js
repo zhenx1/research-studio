@@ -29,6 +29,13 @@
       return null
     }
 
+    /** 卡片正文允许用户就地改：发送时以编辑后的文本为准（这是临时草稿，不落盘）。 */
+    function cardMessage(label, text) {
+      var body = String(text == null ? '' : text).replace(/\s+$/, '')
+      if (!body) return '采用上面的修改（' + label + '）执行。若相邻段落需要同步调整，一并改；改完给出改动内容对比。'
+      return '采用上面的修改（' + label + '）执行，以我在卡片里改过的这段为准：\n\n---\n' + body + '\n---\n\n若相邻段落需要同步调整，一并改；改完给出改动内容对比。'
+    }
+
     function RevisionCardView(props) {
       var ctx = props && props.ctx
       var block = props && props.block
@@ -37,6 +44,17 @@
       var pair = React.useState('idle')
       var state = pair[0]
       var setState = pair[1]
+      var bodyRef = React.useRef(null)
+      var seededRef = React.useRef('')
+
+      // 正文只在 payload 变化时写一次：用 ref 直接赋值，避免受控更新打断用户输入
+      React.useEffect(function () {
+        if (!payload) return
+        if (seededRef.current === payload.after) return
+        seededRef.current = payload.after
+        if (bodyRef.current) bodyRef.current.textContent = payload.after
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [payload && payload.after])
 
       if (!payload) {
         return h('div', { className: 'rs-card rs-card-wait' }, '修改内容 · 正在生成…')
@@ -59,14 +77,25 @@
           h('button', {
             type: 'button',
             className: 'rs-card-btn rs-card-primary',
-            onClick: function () { send('采用上面的修改（' + label + '）执行。若相邻段落需要同步调整，一并改；改完给出改动内容对比。') }
+            onClick: function () {
+              var el = bodyRef.current
+              var edited = el ? String(el.innerText || el.textContent || '') : ''
+              send(cardMessage(label, edited.trim() ? edited : payload.after))
+            }
           }, '确定并修改'),
           h('button', {
             type: 'button',
             className: 'rs-card-btn',
             onClick: function () { send('弃用这次修改，保持原文。') }
           }, '弃用'),
-          h('span', { className: 'rs-card-note' }, '未落盘')
+          h('button', {
+            type: 'button',
+            className: 'rs-card-btn rs-card-ghost',
+            onClick: function () {
+              if (bodyRef.current) bodyRef.current.textContent = payload.after
+            }
+          }, '还原'),
+          h('span', { className: 'rs-card-note' }, '正文可直接改 · 未落盘')
         )
       }
 
@@ -75,7 +104,14 @@
           h('b', null, '修改内容'),
           h('span', { className: 'rs-card-src' }, label + (payload.variant ? ' · 方案 ' + payload.variant : ''))
         ),
-        h('div', { className: 'rs-card-body' }, payload.after),
+        h('div', {
+          className: 'rs-card-body rs-card-editable',
+          ref: bodyRef,
+          contentEditable: true,
+          suppressContentEditableWarning: true,
+          spellCheck: false,
+          title: '可以直接在这里改，改完点「确定并修改」'
+        }),
         h('div', { className: 'rs-card-foot' }, footer)
       )
     }

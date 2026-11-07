@@ -27,12 +27,13 @@ const card = (style, label, body, variant = '') => `
     <h3>style="${style}"${variant ? ` · variant="${variant}"` : ''}</h3>
     <div class="${style === 'whale' ? 'rs-card' : 'rs-card rs-card--' + style}">
       <div class="rs-card-head"><b>修改内容</b><span class="rs-card-src">${label}${variant ? ' · 方案 ' + variant : ''}</span></div>
-      <div class="rs-card-body">${body}</div>
+      <div class="rs-card-body rs-card-editable" contenteditable="true">${body}</div>
       <div class="rs-card-foot">
         <span class="rs-card-actions">
           <button type="button" class="rs-card-btn rs-card-primary">确定并修改</button>
           <button type="button" class="rs-card-btn">弃用</button>
-          <span class="rs-card-note">未落盘</span>
+          <button type="button" class="rs-card-btn rs-card-ghost">还原</button>
+          <span class="rs-card-note">正文可直接改 · 未落盘</span>
         </span>
       </div>
     </div>
