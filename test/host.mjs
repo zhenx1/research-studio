@@ -44,8 +44,8 @@ apply(ctx)
 // ── R11-1：八条 exact 路由 + 一条 vendor 前缀路由 ──────────────────────
 const exactRoutes = routes.filter((r) => r.kind === 'exact')
 const vendorRoutes = routes.filter((r) => r.kind === 'prefix')
-assert(routes.length === 9, '注册了九条路由（八条 exact + 一条 vendor 前缀）')
-assert(exactRoutes.length === 8, '其中八条是 kind: exact')
+assert(routes.length === 10, '注册了十条路由（八条业务 exact + card exact + vendor 前缀）')
+assert(exactRoutes.length === 9, '其中九条是 kind: exact（八条业务 + card）')
 assert(vendorRoutes.length === 1 && vendorRoutes[0].path === '/research-studio/vendor', '唯一的前缀路由是 /research-studio/vendor')
 const EXPECTED_PATHS = [
   '/research-studio/ping',
@@ -59,7 +59,7 @@ const EXPECTED_PATHS = [
 ]
 const paths = exactRoutes.map((r) => r.path)
 assert(EXPECTED_PATHS.every((p) => paths.includes(p)), '八条 exact 对外 URL 与拆分前完全一致')
-assert(new Set(paths).size === 8, '路径互不重复（重复注册会让载体抛错）')
+assert(new Set(paths).size === paths.length, '路径互不重复（重复注册会让载体抛错）')
 assert(routes.every((r) => typeof r.handler === 'function'), '每条路由都带 handler')
 
 // 极简载体：先查 exact 表，再取最长前缀，最后落到回退（与官方匹配顺序一致）。
@@ -403,7 +403,7 @@ if (view.status === 200) {
               : undefined)
   }
   apply(guardedCtx)
-  assert(guardedRoutes.filter((r) => r.kind === 'exact').length === 8 && guardedRoutes.length === 9, '第二套宿主同样注册八条 exact + vendor 前缀')
+  assert(guardedRoutes.filter((r) => r.kind === 'exact').length === 9 && guardedRoutes.length === 10, '第二套宿主同样注册九条 exact + vendor 前缀')
   const denied = await invoke('POST', '/research-studio/read', {}, guardedRoutes)
   assert(denied.status === 403, 'Connection 拒绝时路由直接 403')
   const deniedGet = await invoke('GET', '/research-studio/ping', undefined, guardedRoutes)
@@ -481,6 +481,20 @@ if (view.status === 200) {
 
   const traversal = await invoke('GET', '/research-studio/vendor/%2e%2e%2flib%2findex.js')
   assert(traversal.status === 404 || traversal.status === 403, '编码后的路径穿越被拒绝')
+}
+
+// ── 预置卡片：模型只发一行 iframe，卡片本体由插件托管 ─────────────────
+{
+  const card = await invoke('GET', '/research-studio/card?type=revision&l=a.md:3&t=%E6%94%B9%E5%90%8E&s=s1')
+  assert(card.status === 200, 'card 路由可用')
+  assert(/text\/html/.test(String(card.headers['content-type'])), 'card 返回 HTML')
+  assert(/frame-ancestors/.test(String(card.headers['content-security-policy'])), 'card 允许被框住（frame-ancestors）')
+  assert(/确定并修改/.test(String(card.body)), '卡片模板里带「确定并修改」按钮')
+  assert(/postMessage/.test(String(card.body)), '卡片模板带 postMessage 回传逻辑')
+  assert(!/https?:\/\//.test(String(card.body).replace(/http:\/\/www\.w3\.org[^"']*/g, '')), '卡片模板不引用外部资源')
+
+  const unknown = await invoke('GET', '/research-studio/card?type=../lib/index.js')
+  assert(unknown.status === 404, '非白名单卡片类型被拒绝')
 }
 
 console.log('\n全部通过。')

@@ -134,7 +134,15 @@ python "<本技能目录>/scripts/check_style.py" <目标.md>
 
 ### 7.3 卡片与按钮
 
-「修改内容」默认用交互卡片（模板固定，只填 `data-l`/`data-t`/`data-s`），卡片上的「确定并修改」**不直接改文件**，而是让写作台把指令自动提交回来，由我执行——因为改一个术语常常要同步动前后句，原子替换做不到。完整模板、多方案标签页、应用结果卡片与撤回卡片见 `references/06-quote-revision.md`。
+「修改内容」默认用**预置卡片**：不要现场生成 HTML/JS，只调 `visualize` 写一行 iframe——
+
+```html
+<iframe src="/research-studio/card?type=revision&l=第三章.md:11&s=<会话id>&t=<改后全文，URL 编码>" style="width:100%;height:200px;border:0"></iframe>
+```
+
+卡片本体（排版、`确定并修改` / `弃用` / `撤回这次修改` 按钮、状态行、postMessage 回传）都由插件托管在 `/research-studio/card`，模板随插件发布，改样式不用改提示词。按钮**不直接改文件**：点一下会让写作台把指令自动提交回来，由我执行——因为改一个术语常常要同步动前后句，原子替换做不到。
+
+卡片渲染不出来（宿主禁 iframe 等）时的兜底：贴 `references/06-quote-revision.md` 里的内联模板（固定 4 个值）。
 
 ### 7.4 边界情况
 
