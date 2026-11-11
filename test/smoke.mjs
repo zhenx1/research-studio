@@ -483,4 +483,17 @@ assert(t.cardClassName('paper') === 'rs-card rs-card--paper', 'paper 走纸面�
 assert(t.cardClassName('terminal') === 'rs-card rs-card--terminal', 'terminal 走终端类')
 assert(t.cardClassName('javascript:alert(1)') === 'rs-card', '未知风格被忽略（不会拼进 class）')
 
+// ── 大纲：标题树来自 parseBlocks，跳转按块下标 ────────────────────────
+{
+  const blocks = t.parseBlocks('# 一\n\n正文\n\n## 二\n\n### 三\n\n#### 四')
+  const heads = blocks
+    .map((b, i) => ({ i, b }))
+    .filter((x) => x.b && x.b.type === 'heading')
+    .map((x) => ({ index: x.i, level: x.b.level, text: x.b.text }))
+  assert(heads.length === 4, '标题树识别出 4 个标题')
+  assert(heads.map((h) => h.level).join(',') === '1,2,3,4', '层级与 # 数量一致')
+  assert(heads[1].text === '二', '标题文本去掉 #')
+  assert(heads[0].index === 0, '块下标可用于跳转')
+}
+
 console.log('\n全部通过。')
