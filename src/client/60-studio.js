@@ -206,6 +206,10 @@
         var outlinePair = React.useState(false)
         var showOutline = outlinePair[0]
         var setShowOutline = outlinePair[1]
+        // 大纲条目：paint 每画完一块刷新一次（与原生 MdToc 的 MutationObserver 同效）
+        var tocPair = React.useState([])
+        var tocEntries = tocPair[0]
+        var setTocEntries = tocPair[1]
         var activeHeadPair = React.useState('')
         var activeHead = activeHeadPair[0]
         var setActiveHead = activeHeadPair[1]
@@ -222,9 +226,18 @@
             var el = nodes[i]
             var text = String(el.textContent || '').trim()
             if (!text) continue
-            out.push({ el: el, level: Number(el.tagName.charAt(1)) || 1, text: text })
+            // 只存可序列化的信息：state 里不能放 DOM 节点（重绘后节点会失效）
+            out.push({ index: el.parentNode === root ? i : i, level: Number(el.tagName.charAt(1)) || 1, text: text })
           }
           return out
+        }
+
+        /** 点击大纲项：按序号取当前 DOM 里的标题（state 里不持有节点）。 */
+        function headingElementAt(index) {
+          var root = artRef.current
+          if (!root || !root.querySelectorAll) return null
+          var nodes = root.querySelectorAll('h1, h2, h3, h4, h5, h6')
+          return nodes[index] || null
         }
 
         /** 标题块在 blocks 里的下标 → 对应 DOM 元素，供大纲点击跳转使用。 */
@@ -982,6 +995,7 @@
           blocksRef.current = blocks
           var token = ++paintTokenRef.current
           root.innerHTML = ''
+          setTocEntries([])
           // 小文档一次画完；大文档分块追加，避免首屏被几百毫秒的同步渲染卡死
           var chunk = blocks.length > PAINT_CHUNK * 2 ? PAINT_CHUNK : blocks.length
           paintingRef.current = blocks.length > chunk
@@ -998,6 +1012,8 @@
               if (el && blocks[r]) blocks[r].renderedText = textOf(el)
             }
             drawn = end
+            // 方案 A：每画完一块就更新一次大纲，按钮不必等整篇画完
+            setTocEntries(scanHeadings())
             if (drawn < blocks.length) {
               if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(step)
               else window.setTimeout(step, 0)
@@ -1612,20 +1628,20 @@
           var editable = !viewer && kindOf(openPath) === 'doc' && !binaryRef.current
           // 大纲：照 DSH 原生 MdToc 的做法——顶栏一个按钮，点开才是浮层面板。
           // 标题少于 3 个就不出按钮；面板点外面或按 Esc 关闭。
-          var outlineEntries = editable ? scanHeadings() : []
+          var outlineEntries = editable ? tocEntries : []
           var outlineIcon = editable && outlineEntries.length >= 3
             ? h('span', { className: 'rs-toc-bar', ref: tocBarRef },
                 showOutline
                   ? h('div', { className: 'rs-toc-panel', role: 'menu', 'data-rs-toc-panel': '1' },
                       outlineEntries.map(function (head, index) {
                         return h('button', {
-                          key: index,
+                          key: head.index + ':' + head.text,
                           type: 'button',
                           role: 'menuitem',
                           className: 'rs-toc-item' + (head.text === activeHead ? ' rs-toc-item-active' : ''),
                           'data-level': Math.min(Math.max(head.level, 1), 6),
                           title: head.text,
-                          onClick: function () { jumpToHeading(head.el); setShowOutline(false) }
+                          onClick: function () { jumpToHeading(headingElementAt(head.index)); setShowOutline(false) }
                         },
                           h('span', { className: 'rs-toc-level' }, String(head.level)),
                           h('span', { className: 'rs-toc-text' }, head.text)
