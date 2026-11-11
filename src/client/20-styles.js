@@ -34,7 +34,6 @@
       '.rs-toc-panel{position:absolute;right:0;top:calc(100% + 6px);z-index:80;min-width:200px;max-width:340px;max-height:50vh;overflow:auto;padding:6px;border-radius:10px;border:1px solid var(--dsw-alias-border-l1,color-mix(in srgb,var(--foreground) 12%,transparent));background:var(--dsw-alias-bg-layer-1,var(--background));box-shadow:0 8px 24px rgba(0,0,0,.12)}',
       '.rs-toc-item{display:flex;align-items:baseline;gap:8px;width:100%;text-align:left;border:0;background:transparent;color:var(--dsw-alias-label-secondary,var(--foreground));font:inherit;font-size:12.5px;line-height:1.5;padding:5px 8px;border-radius:6px;cursor:pointer}',
       '.rs-toc-item:hover{background:color-mix(in srgb,var(--foreground) 6%,transparent);color:var(--foreground)}',
-      '.rs-toc-item-active{background:color-mix(in srgb,var(--primary) 12%,transparent);color:var(--dsw-alias-label-primary,var(--foreground));font-weight:500}',
       '.rs-toc-level{flex:0 0 auto;font-size:11px;opacity:.65;font-variant-numeric:tabular-nums}',
       '.rs-toc-text{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.rs-toc-item[data-level="1"]{font-weight:600}',

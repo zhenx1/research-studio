@@ -210,9 +210,6 @@
         var tocPair = React.useState([])
         var tocEntries = tocPair[0]
         var setTocEntries = tocPair[1]
-        var activeHeadPair = React.useState('')
-        var activeHead = activeHeadPair[0]
-        var setActiveHead = activeHeadPair[1]
         /**
          * 直接扫渲染后的 DOM 取标题（与原生 MdToc 同法）。
          * 不走 blocksRef：分块绘制时那份数据可能还没落到 ref，按钮会时有时无。
@@ -1638,7 +1635,7 @@
                           key: head.index + ':' + head.text,
                           type: 'button',
                           role: 'menuitem',
-                          className: 'rs-toc-item' + (head.text === activeHead ? ' rs-toc-item-active' : ''),
+                          className: 'rs-toc-item',
                           'data-level': Math.min(Math.max(head.level, 1), 6),
                           title: head.text,
                           onClick: function () { jumpToHeading(headingElementAt(head.index)); setShowOutline(false) }
