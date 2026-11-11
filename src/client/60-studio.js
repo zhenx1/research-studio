@@ -206,9 +206,27 @@
         var outlinePair = React.useState(false)
         var showOutline = outlinePair[0]
         var setShowOutline = outlinePair[1]
-        var activeHeadPair = React.useState(-1)
+        var activeHeadPair = React.useState('')
         var activeHead = activeHeadPair[0]
         var setActiveHead = activeHeadPair[1]
+        /**
+         * 直接扫渲染后的 DOM 取标题（与原生 MdToc 同法）。
+         * 不走 blocksRef：分块绘制时那份数据可能还没落到 ref，按钮会时有时无。
+         */
+        function scanHeadings() {
+          var root = artRef.current
+          if (!root || !root.querySelectorAll) return []
+          var out = []
+          var nodes = root.querySelectorAll('h1, h2, h3, h4, h5, h6')
+          for (var i = 0; i < nodes.length; i++) {
+            var el = nodes[i]
+            var text = String(el.textContent || '').trim()
+            if (!text) continue
+            out.push({ el: el, level: Number(el.tagName.charAt(1)) || 1, text: text })
+          }
+          return out
+        }
+
         /** 标题块在 blocks 里的下标 → 对应 DOM 元素，供大纲点击跳转使用。 */
         function headingIndexes(blocks) {
           var out = []
@@ -217,15 +235,31 @@
           })
           return out
         }
+        var tocBarRef = React.useRef(null)
+        // 与原生 MdToc 一致：点面板外或按 Esc 收起
+        React.useEffect(function () {
+          if (!showOutline) return undefined
+          function onKey(event) { if (event.key === 'Escape') setShowOutline(false) }
+          function onPointerDown(event) {
+            var bar = tocBarRef.current
+            if (bar && bar.contains && bar.contains(event.target)) return
+            setShowOutline(false)
+          }
+          document.addEventListener('keydown', onKey)
+          document.addEventListener('pointerdown', onPointerDown)
+          return function () {
+            document.removeEventListener('keydown', onKey)
+            document.removeEventListener('pointerdown', onPointerDown)
+          }
+          // eslint-disable-next-line react-hooks/exhaustive-deps
+        }, [showOutline])
+
         /** 大纲点击：滚到那个标题，并闪一下让眼睛跟得上。 */
-        function jumpToHeading(index) {
-          var root = artRef.current
-          if (!root) return
-          var target = root.children && root.children[index]
-          if (!target) return
-          target.scrollIntoView({ block: 'start', behavior: 'smooth' })
-          target.setAttribute('data-outline-hit', '1')
-          setTimeout(function () { try { target.removeAttribute('data-outline-hit') } catch { /* 元素可能已重绘 */ } }, 900)
+        function jumpToHeading(el) {
+          if (!el || !el.scrollIntoView) return
+          el.scrollIntoView({ block: 'start', behavior: 'smooth' })
+          el.setAttribute('data-outline-hit', '1')
+          setTimeout(function () { try { el.removeAttribute('data-outline-hit') } catch { /* 元素可能已重绘 */ } }, 900)
         }
         var bodyRef = React.useRef(null)
         var blocksRef = React.useRef([])
@@ -1380,23 +1414,6 @@
         } else if (docError) {
           body = h('div', { className: 'rs-empty' }, docError)
         } else {
-          var heads = headingIndexes(blocksRef.current)
-          var outlinePane = showOutline && heads.length
-            ? h('nav', { className: 'rs-outline', 'aria-label': '大纲' },
-                h('div', { className: 'rs-outline-title' }, '大纲'),
-                heads.map(function (head) {
-                  return h('button', {
-                    key: head.index,
-                    type: 'button',
-                    className: 'rs-outline-item' + (head.index === activeHead ? ' rs-outline-active' : ''),
-                    style: { paddingLeft: 8 + (Math.max(head.level, 1) - 1) * 12 + 'px' },
-                    title: head.text,
-                    onClick: function () { jumpToHeading(head.index) }
-                  }, head.text || '（无标题）')
-                })
-              )
-            : null
-
           body = h('div', { className: 'rs-body', ref: bodyRef, onScroll: function () { if (sel) setSel(null) } },
             h('div', {
               ref: artRef,
@@ -1593,16 +1610,38 @@
             : null
           // 只有 Markdown/文本进写作台；图片、PDF、Office 都是只读预览
           var editable = !viewer && kindOf(openPath) === 'doc' && !binaryRef.current
-          // 大纲：只在可编辑文档上有意义（预览图片/PDF 时标题树是空的）
-          var outlineIcon = editable
-            ? iconButton(
-                'outline',
-                'M3 4h10 M3 8h10 M3 12h6',       // 三条横线：目录
-                showOutline ? '收起大纲' : '展开大纲',
-                showOutline,
-                function () { setShowOutline(function (prev) { return !prev }) },
-                false,
-                showOutline ? '收起大纲' : '大纲'
+          // 大纲：照 DSH 原生 MdToc 的做法——顶栏一个按钮，点开才是浮层面板。
+          // 标题少于 3 个就不出按钮；面板点外面或按 Esc 关闭。
+          var outlineEntries = editable ? scanHeadings() : []
+          var outlineIcon = editable && outlineEntries.length >= 3
+            ? h('span', { className: 'rs-toc-bar', ref: tocBarRef },
+                showOutline
+                  ? h('div', { className: 'rs-toc-panel', role: 'menu', 'data-rs-toc-panel': '1' },
+                      outlineEntries.map(function (head, index) {
+                        return h('button', {
+                          key: index,
+                          type: 'button',
+                          role: 'menuitem',
+                          className: 'rs-toc-item' + (head.text === activeHead ? ' rs-toc-item-active' : ''),
+                          'data-level': Math.min(Math.max(head.level, 1), 6),
+                          title: head.text,
+                          onClick: function () { jumpToHeading(head.el); setShowOutline(false) }
+                        },
+                          h('span', { className: 'rs-toc-level' }, String(head.level)),
+                          h('span', { className: 'rs-toc-text' }, head.text)
+                        )
+                      })
+                    )
+                  : null,
+                iconButton(
+                  'outline',
+                  'M3 4h10 M3 8h10 M3 12h6',
+                  '大纲',
+                  showOutline,
+                  function () { setShowOutline(function (prev) { return !prev }) },
+                  false,
+                  '大纲'
+                )
               )
             : null
           return h('div', { className: 'rs-root' },
@@ -1618,7 +1657,7 @@
             saveState.status === 'failed'
               ? h('div', { className: 'rs-warn' }, '保存失败：' + (saveState.detail || '请重试'))
               : null,
-            h('div', { className: 'rs-doc-wrap' + (outlinePane ? ' rs-doc-wrap-split' : '') }, body, outlinePane),
+            body,
             selbar,
             toastNode
           )
