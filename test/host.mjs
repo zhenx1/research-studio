@@ -529,6 +529,22 @@ if (view.status === 200) {
   assert(style && Array.isArray(style.enum) && style.enum.join(',') === 'whale,paper,terminal', 'style 参数是三种预设的枚举')
   assert(!!card.parameters.properties.variants && card.parameters.properties.variants.type === 'array', 'variants 参数存在（多方案）')
   assert(!card.parameters.required.includes('after'), 'after 不再是必填（多方案时用 variants）')
+  // 裸 JSON Schema 注册的工具自行负责校验（官方 adding-a-tool.md）
+  const rejects = async (args) => {
+    try { await card.execute(args); return false } catch { return true }
+  }
+  assert(await rejects({ line: 3, after: 'x' }), '缺 file 被拒绝')
+  assert(await rejects({ file: '   ', line: 3, after: 'x' }), '空 file 被拒绝')
+  assert(await rejects({ file: 'a.md', line: 0, after: 'x' }), 'line=0 被拒绝')
+  assert(await rejects({ file: 'a.md', after: 'x' }), '缺 line 被拒绝')
+  assert(await rejects({ file: 'a.md', line: 3 }), '空 after 且无 variants 被拒绝')
+  assert(await rejects({ file: 'a.md', line: 3, after: '   ' }), '空白 after 被拒绝')
+  const normalized = await card.execute({ file: ' a.md ', line: 3, after: 'x', style: 'bogus' })
+  assert(normalized.file === 'a.md', 'file 去空白')
+  assert(normalized.style === 'whale', '未知 style 回落 whale')
+  const dropped = await card.execute({ file: 'a.md', line: 3, variants: [{ id: 'A', after: '  ' }, { id: 'B', after: 'ok' }] })
+  assert(dropped.variants.length === 1 && dropped.variants[0].id === 'B', '空正文的 variant 被过滤')
+
   const multi = card.output.presentationMeta({}, { file: 'a.md', line: 3, variants: [{ id: 'A', after: 'x' }] })
   assert(Array.isArray(multi.variants) && multi.variants.length === 1, 'meta 里带 variants')
   assert(typeof card.output.presentationMeta === 'function', 'output.presentationMeta 存在（卡片数据来源）')
