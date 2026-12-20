@@ -72,7 +72,11 @@ window.__ModuleLoader__.load({
         })
         .catch(function () { return LIMITS })
     }
-    var PAINT_CHUNK = 180                      // 分块渲染：每帧最多画多少个块
+    // 分块渲染：一帧最多插入多少块。
+    // 插入本身几乎不花钱（HTML 解析 ~0.3ms），真正贵的是新 DOM 的首次样式+布局
+    // ——实测 361 块约 88ms，而且每插一块（chunk）就要把已积累的内容重新排一遍。
+    // 所以「块数在预算内就一次插完」，超过才分块，避免把总开销放大成好几倍。
+    var PAINT_CHUNK = 400
     var TEXT_EXTS = ['.json', '.jsonl', '.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.css', '.scss', '.csv', '.tsv', '.log', '.py', '.sh', '.ps1', '.yml', '.yaml', '.xml', '.ini', '.toml', '.rs', '.go', '.java', '.c', '.h', '.cpp']
 
     /** DSH 原生树工厂的稳定 options（模块级，避免每次渲染重建整棵树）。 */
@@ -83,7 +87,6 @@ window.__ModuleLoader__.load({
     // @include 50-bridge.js
     // @include 60-studio.js
     // @include 70-settings.js
-    // @include 80-card.js
 
     // ─────────────────────────────── 注册 ───────────────────────────────
 
@@ -128,13 +131,12 @@ window.__ModuleLoader__.load({
         return handle
       }, 'dsh-research-studio: tab type')
 
-      installRevisionBridge(ctx)
-      installCardToolView(ctx)
       // 设置 → Research Studio：限额与外部进程（Config 的 volatile 字段）
       installSettingsSection(ctx)
-      // KaTeX 外部懒加载：不阻塞页签注册，加载完成后由页签自己重绘
+      // KaTeX 不再在插件加载时无条件拉取（那是 630 KB 的库 + 字体，白屏期就要解析一遍）。
+      // 现在由写作台在「这份文档确实含公式」时按需加载，见 60-studio.js 的 paint。
+      // 加载完成后由 katexReady 回调触发一次重绘。
       ctx.effect(function () {
-        loadKatex()
         return function () {}
       }, 'dsh-research-studio: katex')
       // 启动时对齐 Host 的上限配置（RS_MAX_*_MB），失败沿用默认值，不影响使用
@@ -160,17 +162,17 @@ window.__ModuleLoader__.load({
     exports.__test = {
       parseBlocks: parseBlocks,
       renderBlock: renderBlock,
+      lineAttrs: lineAttrs,
+      blockIndexAtLine: blockIndexAtLine,
+      parseLineSpec: parseLineSpec,
       serializeBlock: serializeBlock,
+      serializeInline: serializeInline,
+      serializeTable: serializeTable,
       inline: inline,
       linesOf: linesOf,
       renderMath: renderMath,
       renderTex: renderTex,
       insertQuoteToComposer: insertQuoteToComposer, foldOffset: foldOffset, kindOf: kindOf, mentionFor: mentionFor, referenceInChat: referenceInChat, insertDraftText: insertDraftText, buildConvertPrompt: buildConvertPrompt, buildSyncPrompt: buildSyncPrompt, TOOLS: TOOLS, relTo: relTo,
-      // 卡片桥的来源/载荷校验（smoke 直接单测这两条防线）
-      bridgeSourceOk: bridgeSourceOk,
-      bridgeActions: BRIDGE_ACTIONS,
-      bridgeLabel: BRIDGE_LABEL,
-      bridgeStats: function () { return { accepted: bridge.accepted, rejected: bridge.rejected, installed: bridge.installed } },
       // 按会话的界面状态（切走再切回来要恢复）
       uiLoad: uiLoad,
       uiSave: uiSave,
@@ -178,7 +180,6 @@ window.__ModuleLoader__.load({
       // 设置页（限额 / 外部进程）
       SettingsPage: ResearchStudioSettings,
       installSettingsSection: installSettingsSection,
-      cardClassName: cardClassName,
       // KaTeX 懒加载（smoke 用它验证「未加载走兜底、加载后走 KaTeX」）
       loadKatex: loadKatex,
       katexState: katexState,

@@ -5,7 +5,10 @@
 // 这个脚本保证三件事，任何一条不满足就退出 1：
 //   1. vendor/katex 下 js / css / 字体齐全（Host 路由要读它们）；
 //   2. lib/client.js 里没有内联载荷残留（标记区或 katex 源码）；
-//   3. lib/client.js 体积仍在预算内（外置后应 < 200 KB）。
+//   3. lib/client.js 体积仍在预算内（外置后应 < 240 KB）。
+//
+// 预算是「有没有把 KaTeX 又塞回来」的粗筛，不是给业务代码量下指标：
+// 内联 KaTeX 会让单文件从 ~200 KB 直接跳到 600 KB 以上，240 KB 这条线足够拦住它。
 //
 // 运行：node scripts/vendor-katex.mjs
 
@@ -16,7 +19,7 @@ import { fileURLToPath } from 'node:url'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const katexDir = join(root, 'vendor', 'katex')
 const clientFile = join(root, 'lib', 'client.js')
-const SIZE_BUDGET_KB = 200
+const SIZE_BUDGET_KB = 240
 
 const problems = []
 const notes = []

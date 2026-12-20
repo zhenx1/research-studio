@@ -32,7 +32,6 @@ const REQUIRED = [
   'lib/index.js',
   'lib/client.js',
   'lib/ooxml.js',
-  'lib/cards/revision.html',
   'lib/skills/thesis-writing/SKILL.md',
   'lib/skills/docx-precise-edit/SKILL.md',
   'lib/word2md/word_to_md.py'

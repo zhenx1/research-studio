@@ -177,85 +177,40 @@
     }
 
     /**
-     * 卡片直接落盘：把 `文件:行号` 指的那一段换成新文字。
-     * 只在该行内容与卡片记录的原文逐字一致时才动手，否则拒绝并说明原因。
-     * @param {{label:string, before:string, after:string, undo?:boolean}} payload
-     * @returns {Promise<{ok:boolean, at?:string, line?:number, reason?:string}>}
+     * 插入之后再把输入框里的草稿提交出去。
+     *
+     * 这里原来是 `emit` 之后 `setTimeout(…, 30)` 直接 submit：慢一点的机器上编辑器还没把
+     * 刚插的文字吸收进草稿就提交了，结果是「消息发了但内容不对」，或者干脆什么也没发——
+     * 用户看到的就是「点了确定并修改，没反应」。
+     * 现在轮询草稿，确认文字真的进去了再提交；最多等 1 秒，超时也提交一次（草稿是用户
+     * 自己的内容时同样该发出去）。
+     * @param input - 输入框 facade（provide 通道）
+     * @param text - 刚才插进去的文字，取开头一小段做特征串
      */
-    function replaceParagraph(sessionId, cwd, payload) {
-      var label = String(payload.label || '')
-      var match = /^(.*?):(\d+)(?:-(\d+))?$/.exec(label)
-      if (!match) return Promise.resolve({ ok: false, reason: '来源里没有行号，改用对话指令' })
-      var rel = match[1]
-      var lineNo = Number(match[2])
-      var key = rel + ':' + lineNo
-      var record = lastEdits[key]
-      // 校验用原文：完整原文 > 前缀指纹 > 无（仅按行号替换并记录旧内容）
-      var exact = ''
-      var prefix = ''
-      var next = ''
-      if (payload.undo) {
-        exact = String(payload.after || (record && record.after) || '')
-        next = String(payload.before || (record && record.before) || '')
-        if (!exact || !next) return Promise.resolve({ ok: false, reason: '这段没有可撤回的记录' })
-      } else {
-        exact = String(payload.before || '')
-        prefix = String(payload.fingerprint || '')
-        next = String(payload.after || '')
-        if (!next) return Promise.resolve({ ok: false, reason: '缺少改后的文字' })
+    function submitWhenDraftReady(input, text) {
+      if (!input || typeof input.submit !== 'function' || typeof window === 'undefined') return
+      var head = String(text == null ? '' : text).replace(/\s+/g, ' ').trim().slice(0, 24)
+      var tries = 0
+      function step() {
+        tries += 1
+        var snap = null
+        try { snap = input.state && input.state.getSnapshot ? input.state.getSnapshot() : null } catch (error) { snap = null }
+        var draft = snap && typeof snap.draft === 'string' ? String(snap.draft).replace(/\s+/g, ' ') : ''
+        var ready = !head || draft.indexOf(head) >= 0
+        if (!ready && tries < 30) { window.setTimeout(step, 33); return }
+        try { input.submit() } catch (error) { console.warn('[research-studio] submit failed:', error) }
       }
-      return call('read', { sessionId: sessionId, cwd: cwd || undefined, path: rel })
-        .then(function (disk) {
-          var lines = String(disk.text).split('\n')
-          var index = -1
-          if (exact && lines[lineNo - 1] !== undefined && lines[lineNo - 1].trim() === exact.trim()) {
-            index = lineNo - 1
-          } else if (exact) {
-            var hits = []
-            for (var i = 0; i < lines.length; i++) {
-              if (lines[i].trim() === exact.trim()) hits.push(i)
-            }
-            if (hits.length === 1) index = hits[0]
-            else if (hits.length === 0) return { ok: false, reason: '该行内容已变化，未改动' }
-            else return { ok: false, reason: '这段文字在文中出现 ' + hits.length + ' 次，无法确定改哪处' }
-          } else if (prefix && lines[lineNo - 1] !== undefined && lines[lineNo - 1].trim().indexOf(prefix) === 0) {
-            index = lineNo - 1
-          } else if (prefix) {
-            return { ok: false, reason: '第 ' + lineNo + ' 行已不是当初那段，未改动' }
-          } else if (lines[lineNo - 1] !== undefined) {
-            index = lineNo - 1
-          } else {
-            return { ok: false, reason: '第 ' + lineNo + ' 行不存在' }
-          }
-          // 保留原行的行尾（CRLF 文件里被替换的那一行不能丢 \r）
-          var keepCR = /\r$/.test(lines[index]) ? '\r' : ''
-          var before = lines[index].replace(/\r$/, '')
-          lines[index] = next + keepCR
-          return call('write', {
-            sessionId: sessionId,
-            cwd: cwd || undefined,
-            path: rel,
-            content: lines.join('\n'),
-            baseHash: disk.hash
-          }).then(function () {
-            if (payload.undo) delete lastEdits[key]
-            else lastEdits[key] = { before: before, after: next, at: Date.now() }
-            return { ok: true, at: new Date().toLocaleTimeString(), line: index + 1 }
-          })
-        })
-        .catch(function (error) {
-          return { ok: false, reason: (error && error.message) || String(error) }
-        })
+      window.setTimeout(step, 0)
     }
 
     /**
      * 把一句指令写进输入框并**直接发送**（不等用户按 Enter）。
      * 卡片点「确定」走这条路：由 agent 带着上下文执行，因此可以同时改相邻段落。
-     * @returns {boolean} 是否成功提交
+     * @returns {boolean} 是否成功写进输入框（发送在下一拍完成，见 submitWhenDraftReady）
      */
     function appendAndSend(ctx, sessionId, text) {
       try {
-        if (!sessionId || !ctx.sessions) return false
+        if (!sessionId || !ctx || !ctx.sessions) return false
         var actx = ctx.sessions.scope(sessionId)
         if (!actx) return false
         var conversation = ctx.get('conversation')
@@ -268,29 +223,16 @@
         var lead = draft.trim() === '' || /\s$/.test(draft) ? '' : '\n'
         var at = appendOffsetOf(snap)
         actx.emit('slash/input-insert-text', { text: lead + text, span: { draftRev: snap.draftRev, start: at, end: at } })
-        if (typeof input.submit === 'function') {
-          // 等一个微任务让编辑器吸收刚插入的文字，再提交
-          window.setTimeout(function () {
-            try { input.submit() } catch (error) { console.warn('[research-studio] submit failed:', error) }
-          }, 30)
-          return true
-        }
-        if (typeof input.focus === 'function') input.focus()
-        return false
+        submitWhenDraftReady(input, text)
+        return true
       } catch (error) {
         console.warn('[research-studio] append-and-send failed:', error)
         return false
       }
     }
 
-    /**
-     * 交互卡片的桥接上下文：页签可能没挂载，监听器必须活在插件级别，
-     * 所以把最近一次的会话/工作目录存在模块作用域里。
-     */
-    var bridge = { ctx: null, sessionId: '', cwd: '', installed: false, accepted: 0, rejected: 0, entryId: '' }
-    var seenRequests = {}
-    /** 每处改动的改动前/后记录，撤回时用，卡片因此不必携带原文。 */
-    var lastEdits = {}
+    /** 设置页要用它去 configForms.get(ns)；entryId 由 Host 的 ping 下发。 */
+    var bridge = { entryId: '' }
 
     /**
      * 写作台的界面状态，按会话存一份。
@@ -314,126 +256,4 @@
       return current
     }
 
-    /** 卡片允许的动作白名单：其余一律丢弃（陌生 payload 不再有任何分支可落盘）。 */
-    var BRIDGE_ACTIONS = { 'apply-line': 1, adopt: 1, discard: 1, undo: 1 }
-    /** `文件:行` 或 `文件:起-止`；卡片的 data-l 就是这个形状。 */
-    var BRIDGE_LABEL = /^[^\n:]{1,260}:\d+(?:-\d+)?$/
 
-    /**
-     * 消息来源是否是我们自己页面里的一个 frame。
-     * 卡片渲染在沙箱 iframe 里（origin 为 "null"），跨源页面的 origin 则是一串真实源；
-     * 这里先按 origin 过一道，再确认 event.source 能在 window.frames 里找到。
-     */
-    function bridgeSourceOk(event) {
-      var origin = String(event.origin == null ? '' : event.origin)
-      var self = (typeof location !== 'undefined' && location.origin) ? location.origin : ''
-      if (!(origin === 'null' || (self && origin === self))) return false
-      var source = event.source
-      if (!source) return false
-      if (source === window) return true
-      try {
-        var frames = window.frames
-        for (var i = 0; i < frames.length; i++) {
-          if (frames[i] === source) return true
-        }
-        // 再往下一层：卡片可能落在嵌套 frame 里
-        for (var j = 0; j < frames.length; j++) {
-          var inner = frames[j] && frames[j].frames
-          if (!inner) continue
-          for (var k = 0; k < inner.length; k++) {
-            if (inner[k] === source) return true
-          }
-        }
-      } catch {
-        /* 跨源访问 frames 会抛，抛了就当找不到 */
-      }
-      return false
-    }
-
-    /**
-     * 安装消息监听（只装一次）。卡片点按钮 → 直接落盘 → 把结果回执给卡片。
-     * 与页签是否打开无关，所以聊天里点卡片也能立刻生效。
-     */
-    function installRevisionBridge(ctx) {
-      if (bridge.installed || typeof window === 'undefined') return
-      bridge.installed = true
-      bridge.ctx = ctx
-      window.addEventListener('message', function (event) {
-        var data = event && event.data
-        if (!data || typeof data !== 'object' || data.type !== 'dsh-research-studio:revision') return
-
-        // ── 来源校验：工作区里放一个恶意 .md 就能往页面里 postMessage，
-        //    没有这道校验就等于把「写盘 + 自动发送」两个动作交给了陌生页面。
-        var action = String(data.action == null ? '' : data.action)
-        var label = data.label ? String(data.label).slice(0, 260) : ''
-        if (!bridgeSourceOk(event)) {
-          bridge.rejected++
-          console.warn('[research-studio] revision: dropped message from untrusted source', String(event.origin))
-          return
-        }
-        if (!BRIDGE_ACTIONS[action]) {
-          bridge.rejected++
-          console.warn('[research-studio] revision: dropped unknown action', action)
-          return
-        }
-        if (label && !BRIDGE_LABEL.test(label)) {
-          bridge.rejected++
-          console.warn('[research-studio] revision: dropped label without file:line', label)
-          return
-        }
-        bridge.accepted++
-
-        // 卡片可能同时向 top 与 parent 发送，同一次请求只处理一次
-        if (data.requestId) {
-          if (seenRequests[data.requestId]) return
-          seenRequests[data.requestId] = true
-          if (Object.keys(seenRequests).length > 50) seenRequests = {}
-        }
-        function reply(result) {
-          try {
-            if (event.source && typeof event.source.postMessage === 'function') {
-              // 回执只发给发起方；沙箱 iframe 的源是 "null"，只能退化成 "*"
-              var target = String(event.origin || '') === 'null' ? '*' : String(event.origin || '')
-              event.source.postMessage({
-                type: 'dsh-research-studio:revision-ack',
-                action: data.action,
-                ok: !!result.ok,
-                at: result.at || '',
-                reason: result.reason || '',
-                line: result.line || 0
-              }, target)
-            }
-          } catch { /* 回执失败不影响写入结果 */ }
-        }
-
-        var sessionId = String(data.sessionId || bridge.sessionId || '')
-        var cwd = bridge.cwd
-        var variant = data.variant ? String(data.variant).slice(0, 8) : ''
-
-        // 只有显式要求"就改这一行"时才由插件直接替换
-        if (data.action === 'apply-line' && data.after) {
-          if (!sessionId) { reply({ ok: false, reason: '还没有活动会话，请先打开 Research Studio' }); return }
-          void replaceParagraph(sessionId, cwd, {
-            label: label,
-            before: data.before,
-            fingerprint: data.fingerprint,
-            after: data.after,
-            undo: false
-          }).then(reply)
-          return
-        }
-
-        // 默认路径：把方案送进输入框并自动发送，由 agent 带上下文执行（可同时改相邻段落）
-        var message
-        if (data.action === 'discard') {
-          message = '弃用' + (variant ? '方案 ' + variant : '这次修改') + '，保持原文不改。'
-        } else if (data.action === 'undo') {
-          message = '撤回' + (label ? ' ' + label + ' ' : '') + '的这次修改，恢复原文。'
-        } else {
-          message = '采用' + (variant ? '方案 ' + variant : '上面的修改') + (label ? '（' + label + '）' : '')
-            + '执行。若相邻段落需要同步调整，一并改；改完给出改动内容对比。'
-        }
-        var sent = appendAndSend(bridge.ctx, sessionId, message)
-        reply({ ok: sent, mode: 'agent', reason: sent ? '' : '没能自动发送，请手动按 Enter' })
-      })
-    }

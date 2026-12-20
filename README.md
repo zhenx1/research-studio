@@ -4,6 +4,8 @@
 
 DSH 原生的 `workspaceFiles` Remote 只读，所以本插件自带 Host 路由负责写盘；Host 半部还负责把随包附带的 `docx-precise-edit` 技能装进 `~/.dsh/skills/`。
 
+左侧行号栏 + 跳行：文档视图按源码行号逐块标号，对着 agent 给的「文件:行」直接跳过去定位（`3`、`3-5`、`第三章.md:3-5` 都认）。行号栏浮在正文之外的独立轨道上，不碰 contentEditable。
+
 ## 安装
 
 本包是一个 DSH bundle（`package.json` 声明 `dsh.bundle.patch`）。当前 profile 以目录链接方式挂载：
@@ -33,8 +35,8 @@ src/client/           客户端源码（构建源，别再直接改 lib/client.j
   20-styles.js        组件样式（CSS 字符串 + ensureStyle）
   30-markdown.js      Markdown 解析/渲染/序列化 + 轻量 TeX + HTML 白名单清洗
   40-data.js          容忍降级的 call() 与变更流
-  50-bridge.js        按会话界面状态、引用到对话、卡片桥（含来源校验）
-  60-studio.js        写作台组件（文件树 / 文档视图 / 工具条）
+  50-bridge.js        按会话界面状态、引用到对话、草稿写入与自动发送
+  60-studio.js        写作台组件（文件树 / 文档视图 / 行号栏 / 工具条）
   70-settings.js      设置页（Config 表单）
 lib/client.js         构建产物：npm run build:client（零依赖拼接，见 scripts/build-client.mjs）
 lib/index.js          Host 半部：8 条 exact 路由 + vendor 静态资源 + 技能/提示词注册
@@ -106,7 +108,7 @@ node scripts/layout-harness.mjs
 - [docs/code-audit.md](docs/code-audit.md) —— 结构、重复、风险审计（R1–R12）
 - [docs/ROADMAP.md](docs/ROADMAP.md) —— 按风险排好的施工顺序与验证方式
 
-下一步优先级：R0 建 git 基线 → R1/R2/R3 清冗余 → R11 按安全边界重写 Host 路由 → S3 卡片桥 origin 校验 → Config 化 → skills 注册改为 `ctx.skills.register()` → R10 KaTeX 外置 → R5–R9 拆分 `client.js`。
+下一步优先级：R0 建 git 基线 → R1/R2/R3 清冗余 → R11 按安全边界重写 Host 路由 → Config 化 → skills 注册改为 `ctx.skills.register()` → R10 KaTeX 外置 → R5–R9 拆分 `client.js`。
 
 ## 许可
 

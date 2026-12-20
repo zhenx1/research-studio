@@ -200,8 +200,14 @@
         var [toast, setToast] = React.useState('')
         var [tabs, setTabs] = React.useState(restoredUi && restoredUi.tabs ? restoredUi.tabs : [])
         var [saveState, setSaveState] = React.useState({ status: 'idle', at: '', detail: '' })
+        // 左侧行号栏：默认开（agent 说「第 3 行」时要能一眼找到），开关按会话记住
+        var [showLines, setShowLines] = React.useState(!(restoredUi && restoredUi.lines === false))
+        var [jumpText, setJumpText] = React.useState('')
 
         var artRef = React.useRef(null)
+        var gutterRef = React.useRef(null)
+        var showLinesRef = React.useRef(showLines)
+        showLinesRef.current = showLines
         // 大纲：从标题块现算，不额外存一份（与正文永远同步）
         var outlinePair = React.useState(false)
         var showOutline = outlinePair[0]
@@ -300,6 +306,9 @@
         var paintingRef = React.useRef(false)   // 是否正在分块渲染
         var pendingSaveRef = React.useRef(false) // 渲染期间请求的保存
         var extPendingRef = React.useRef(null)  // 键入期间到达的外部更新
+        var collectLossyRef = React.useRef([])  // 本次收集里「改了但写不回去」的块行号
+        var writeTickRef = React.useRef(0)      // 每次写盘自增：用来丢弃写盘之前发出的读结果
+        var lastWriteMtimeRef = React.useRef(0) // 上一次成功写盘的 mtime：比它旧的读结果一律作废
 
         /** 单个 effect 抛错不再拖垮整块（插槽错误边界会整块降级成空 div）。 */
         function guarded(label, fn) {
@@ -597,10 +606,11 @@
             expanded: Object.assign({}, expanded),
             mode: mode,
             tabs: tabs.slice(0, 20),
-            openPath: openPath
+            openPath: openPath,
+            lines: showLines
           })
           // eslint-disable-next-line react-hooks/exhaustive-deps
-        }), [sessionId, screen, expanded, mode, tabs, openPath])
+        }), [sessionId, screen, expanded, mode, tabs, openPath, showLines])
 
         function toggleDir(dir, open) {
           setExpanded(function (m) { var n = Object.assign({}, m); n[dir] = open; return n })
@@ -731,7 +741,13 @@
 
         function reloadOpenFile() {
           if (!openPath) return
-          call('read', { sessionId: sessionId, cwd: cwd || undefined, path: toRel(openPath), maxBytes: LIMITS.editBytes })
+          // 有未保存的改动先落盘：直接读磁盘会把还没写下去的编辑量丢掉，
+          // 用户看到的就是「刚改完点刷新，又变回上一版」。
+          var flushed = dirtyRef.current ? flushSave() : Promise.resolve(true)
+          flushed
+            .then(function () {
+              return call('read', { sessionId: sessionId, cwd: cwd || undefined, path: toRel(openPath), maxBytes: LIMITS.editBytes })
+            })
             .then(function (value) {
               // 读不全就不要动编辑器：否则保存时会把截断内容写回磁盘
               if (value.truncated) { flash('文件过大，无法整篇重载，请用只读预览'); return }
@@ -792,7 +808,7 @@
             var node = fresh.firstElementChild
             if (!node) continue
             el.replaceWith(node)
-            newBlocks[i].renderedText = textOf(node)
+            newBlocks[i].renderedText = renderedTextOf(node)
           }
           blocksRef.current = newBlocks
           dirtyBlocksRef.current = {}
@@ -845,8 +861,13 @@
         }
 
         function refreshFromDisk() {
+          var issuedAt = writeTickRef.current
           return readDisk().then(function (disk) {
             if (!disk) return
+            // 读请求可能早于上一次写盘完成（事件去抖 300ms，写盘可能正好落在中间）：
+            // 那份内容比编辑器新写进去的旧，当成"外部修改"回灌就会把用户刚保存的稿子刷回上一版。
+            if (writeTickRef.current !== issuedAt) return
+            if (lastWriteMtimeRef.current && disk.mtimeMs && Number(disk.mtimeMs) < lastWriteMtimeRef.current) return
             if (disk.hash && disk.hash === knownHashRef.current) return   // 自己刚写的回声
             if (disk.text === baseRef.current) { knownHashRef.current = disk.hash; return }
             if (dirtyRef.current || composingRef.current) {
@@ -858,19 +879,6 @@
             applyExternal(disk.text, disk.hash)
           })
         }
-
-        /**
-         * 交互卡片桥：卡片里点「确定并修改 / 弃用」时，把一句指令写进输入框，
-         * 用户按 Enter 发出后由 agent 落盘。卡片自身没有回传对话的通道，
-         * 所以点击只负责"替用户把话打好"。
-         */
-        React.useEffect(guarded('bridge-sync', function () {
-          bridge.ctx = ctx
-          bridge.sessionId = sessionId || ''
-          bridge.cwd = cwd || ''
-          installRevisionBridge(ctx)
-          // eslint-disable-next-line react-hooks/exhaustive-deps
-        }), [sessionId, cwd])
 
         React.useEffect(guarded('watch', function () {
           if (!openPath || !visible) return
@@ -990,11 +998,16 @@
           if (!root || screen !== 'doc') return
           var blocks = parseBlocks(srcRef.current)
           blocksRef.current = blocks
+          // 只有正文里真有公式才去拉 KaTeX（约 630 KB 的库 + 字体）。
+          // 原来在插件 apply 里无条件加载：纯文字稿件也要在白屏期付这份解析成本，
+          // 首屏与后面的每次重绘都被拖慢。现在按需加载，加载完成再重绘一次。
+          if (!katexState.loaded && !katexState.loading && hasMathMarkers(srcRef.current)) loadKatex()
           var token = ++paintTokenRef.current
           root.innerHTML = ''
           setTocEntries([])
           // 小文档一次画完；大文档分块追加，避免首屏被几百毫秒的同步渲染卡死
-          var chunk = blocks.length > PAINT_CHUNK * 2 ? PAINT_CHUNK : blocks.length
+          // 预算内一次插完（只付一次布局）；超过预算才按 PAINT_CHUNK 分帧追加
+          var chunk = blocks.length > PAINT_CHUNK ? PAINT_CHUNK : blocks.length
           paintingRef.current = blocks.length > chunk
           var drawn = 0
           function step() {
@@ -1006,7 +1019,7 @@
             // 记下每块渲染后的纯文本，供 collect() 判断「用户到底改没改」
             for (var r = drawn; r < end; r++) {
               var el = root.children[r]
-              if (el && blocks[r]) blocks[r].renderedText = textOf(el)
+              if (el && blocks[r]) blocks[r].renderedText = renderedTextOf(el)
             }
             drawn = end
             // 方案 A：每画完一块就更新一次大纲，按钮不必等整篇画完
@@ -1017,6 +1030,8 @@
               return
             }
             paintingRef.current = false
+            // 分块渲染期间行号栏不重量（DOM 还残缺），画完这一下强制补齐
+            paintGutter(true)
             if (pendingSaveRef.current) {
               pendingSaveRef.current = false
               void flushSave()
@@ -1025,6 +1040,143 @@
           step()
           // eslint-disable-next-line react-hooks/exhaustive-deps
         }), [tick, screen])
+
+        /**
+         * 行号缩排量（块顶 → 块首行文字的纵向偏移）。
+         *
+         * 标题字号更大、公式与代码块另有上内距，所以不能一律贴块顶；但这个偏移只由
+         * 「元素类型 + class」决定。之前每块都 getComputedStyle 一次，一页几百块就是
+         * 几百次样式解析——拖动侧边栏、打字重排时肉眼可见地掉帧。按签名缓存后只剩首次成本。
+         */
+        var gutterLeadCache = new Map()
+        function gutterLead(el) {
+          var key = el.tagName + '|' + (el.className || '')
+          var hit = gutterLeadCache.get(key)
+          if (hit !== undefined) return hit
+          var lead = 2
+          try {
+            var style = window.getComputedStyle(el)
+            var lineHeight = parseFloat(style.lineHeight)
+            var fontSize = parseFloat(style.fontSize)
+            var padTop = parseFloat(style.paddingTop) || 0
+            var boxHeight = isFinite(lineHeight) && lineHeight > 0
+              ? lineHeight
+              : (isFinite(fontSize) && fontSize > 0 ? fontSize * 1.75 : 20)
+            lead = Math.round(padTop + Math.max(0, (boxHeight - 15) / 2))
+          } catch (error) { /* 拿不到计算样式就按 2px 兜底 */ }
+          if (gutterLeadCache.size > 64) gutterLeadCache.clear()
+          gutterLeadCache.set(key, lead)
+          return lead
+        }
+
+        /**
+         * 上一次画行号时的「形状签名」。
+         *
+         * 行号位置只在形状变化时才会变：宽度变了会重新折行，块数或正文总高变了说明有块
+         * 增删或长高。签名没变就整段跳过——打字触发的每次 ResizeObserver 回调不再全量重量。
+         * 关掉行号时签名清空，重新打开必定重画一次。
+         *
+         * 必须是 ref：写成普通 var 时它在组件体里每次渲染都会重新归零，于是「关掉行号」
+         * 那一次渲染进来 signature 已是空串，清空分支的 gutterSig !== '' 永远不成立，
+         * 数字就留在屏幕上（还压在缩回 22px 的正文上）。
+         */
+        var gutterSig = React.useRef('')
+        function gutterSignature(root) {
+          return root.clientWidth + 'x' + root.clientHeight + '#' + root.children.length
+        }
+
+        /**
+         * 左侧行号栏：把每个块在**磁盘原文**里的起始行号钉在它第一行的左边。
+         *
+         * 不塞进 .rs-doc 里——那是 contentEditable，任何额外子节点都会被当成正文，
+         * 回车、撤销、序列化都会碰到它。这里让行号浮在 .rs-body 的同一坐标系里。
+         *
+         * **横向位置写死在 CSS（left:0）**，不再用 getBoundingClientRect 去跟正文左缘：
+         * 拖动侧边栏时正文会重新居中/折行，量出来的 left 永远是上一帧的，数字会跑到文字上面。
+         * 竖向（块的 top）只能量——段落折行、公式与表格块各有内距，纯 CSS 推不出来。
+         */
+        function paintGutter(force) {
+          var rail = gutterRef.current
+          var root = artRef.current
+          if (!rail) return
+          if (!root || !showLinesRef.current) {
+            // 关掉时无条件清空：不依赖「上次有没有画过」的判断，任何残留都收掉
+            gutterSig.current = ''
+            if (rail.firstChild) rail.textContent = ''
+            return
+          }
+          var sig = gutterSignature(root)
+          if (!force && sig === gutterSig.current) return
+          gutterSig.current = sig
+          var rootTop = root.getBoundingClientRect().top
+          var count = root.children.length
+          // 先读完所有位置（一次布局），最后只写一次 innerHTML
+          var html = ''
+          for (var i = 0; i < count; i++) {
+            var el = root.children[i]
+            var mark = el.getAttribute ? el.getAttribute('data-line') : null
+            if (!mark) continue
+            var end = el.getAttribute('data-line-end') || mark
+            var top = Math.round(el.getBoundingClientRect().top - rootTop + gutterLead(el))
+            html += '<span class="rs-g" data-blk="' + (el.getAttribute('data-blk') || '') + '"'
+              + ' data-tip="第 ' + mark + (Number(end) > Number(mark) ? '–' + end : '') + ' 行"'
+              + ' style="top:' + top + 'px">' + mark + '</span>'
+          }
+          rail.innerHTML = html
+        }
+
+        React.useEffect(guarded('gutter', function () {
+          if (screen !== 'doc' || !showLines) { paintGutter(); return undefined }
+          var root = artRef.current
+          if (!root) return undefined
+          // 分块渲染、面板改宽、正文改动都会改变块的位置。
+          // ResizeObserver 的回调本来就在布局之后跑，直接量（不再等下一帧）：
+          // 拖侧边栏时正文每帧都在折行，慢一帧数字就贴在错的段落上。
+          function measure() {
+            if (paintingRef.current) return   // 分块渲染中间态：等画完那一次
+            paintGutter()
+          }
+          paintGutter(true)
+          // 字体晚到会改变行高：缓存的缩排量与会话签名一起作废，重画一次
+          var fonts = typeof document !== 'undefined' ? document.fonts : null
+          if (fonts && fonts.ready && typeof fonts.ready.then === 'function') {
+            fonts.ready.then(function () {
+              gutterLeadCache.clear()
+              paintGutter(true)
+            }).catch(function () { /* 字体接口不可用就算了 */ })
+          }
+          if (typeof ResizeObserver !== 'function') return undefined
+          var ro = new ResizeObserver(measure)
+          ro.observe(root)
+          return function () { ro.disconnect() }
+          // eslint-disable-next-line react-hooks/exhaustive-deps
+        }), [screen, showLines, mode, tick, viewer && viewer.path])
+
+        /**
+         * 跳到源码第 N 行：滚过去并闪一下。
+         * agent 常以「文件.md:行」指位置，这个入口就是给人对行号用的。
+         */
+        function jumpToLine(spec) {
+          var parsed = parseLineSpec(spec)
+          if (!parsed) { flash('行号写法：3 或 3-5（也认 第三章.md:3）'); return false }
+          var blocks = blocksRef.current || []
+          var index = blockIndexAtLine(blocks, parsed.start)
+          var root = artRef.current
+          var target = index >= 0 && root && root.children ? root.children[index] : null
+          var lastBlock = blocks.length ? blocks[blocks.length - 1] : null
+          var total = lastBlock ? (Number(lastBlock.endLine) || Number(lastBlock.line) || 0) : 0
+          if (!target || !target.scrollIntoView || (total && parsed.start > total)) {
+            flash('这个文件没有第 ' + parsed.start + ' 行（全文 ' + (total || 0) + ' 行）')
+            return false
+          }
+          target.scrollIntoView({ block: 'center', behavior: 'smooth' })
+          target.setAttribute('data-line-hit', '1')
+          window.setTimeout(function () {
+            try { target.removeAttribute('data-line-hit') } catch (error) { /* 元素可能已重绘 */ }
+          }, 1300)
+          flash('已定位到第 ' + parsed.start + ' 行' + (parsed.end > parsed.start ? '–' + parsed.end : ''))
+          return true
+        }
 
         function resolveSrc(raw) {
           var s = String(raw || '')
@@ -1035,7 +1187,11 @@
             + '&path=' + encodeURIComponent(toRel(abs)))
         }
 
+        // 只能原样回写、没有可靠 DOM→Markdown 反序列化的块类型（编辑态已禁止就地输入）
+        var RAW_ONLY_BLOCK = { math: 1, html: 1, hr: 1 }
+
         function collect() {
+          collectLossyRef.current = []
           var root = artRef.current
           if (!root) return srcRef.current
           var blocks = blocksRef.current
@@ -1046,16 +1202,24 @@
             var index = Number(el.getAttribute('data-blk'))
             var block = blocks[index]
             if (!block) continue
-            // 只有被输入事件标记过的块才读 innerText；其余直接回写原文，
+            // 只有被输入事件标记过的块才读 DOM；其余直接回写原文，
             // 省掉每次保存遍历全部段落（319 次 innerText 会强制重排）。
             if (!dirtyMap[String(index)] && block.renderedText !== undefined) {
               out.push(block.md)
               continue
             }
-            var untouched = block.renderedText !== undefined && textOf(el) === block.renderedText
-            out.push(untouched ? block.md : serializeBlock(el, block))
+            var untouched = block.renderedText !== undefined && renderedTextOf(el) === block.renderedText
+            if (untouched) { out.push(block.md); continue }
+            // 这些块 DOM 变了也写不回 Markdown：记下来，保存时如实报错，
+            // 绝不出现「状态行说已保存、刷新后变回旧内容」。
+            if (RAW_ONLY_BLOCK[block.type] && block.renderedText !== undefined) {
+              collectLossyRef.current.push(Number(block.line) || 0)
+            }
+            out.push(serializeBlock(el, block))
           }
-          return out.join('\n\n') + '\n'
+          // 保留文件原本的换行风格：CRLF 的稿子不能被每次保存悄悄改成 LF
+          var eol = /\r\n/.test(String(baseRef.current)) ? '\r\n' : '\n'
+          return out.join(eol + eol) + eol
         }
 
         /**
@@ -1069,7 +1233,19 @@
           if (paintingRef.current) { pendingSaveRef.current = true; return Promise.resolve(false) }
           if (savingRef.current) { queuedRef.current = true; return Promise.resolve(false) }
           var next = collect()
-          if (next === baseRef.current) { setDirtyBoth(false); reportSave('saved'); return Promise.resolve(true) }
+          // 改了但写不回 Markdown 的块（公式/HTML）：宁可报失败，也不报"已保存"骗人。
+          if (collectLossyRef.current.length) {
+            var lossyLines = collectLossyRef.current.filter(function (n) { return n > 0 })
+            reportSave('failed', (lossyLines.length ? '第 ' + lossyLines.slice(0, 3).join('、') + ' 行的' : '正文里的')
+              + '公式/HTML 块不能就地编辑，这次改动没有写入（可按 Ctrl+Z 撤销）')
+            return Promise.resolve(false)
+          }
+          if (next === baseRef.current) {
+            setDirtyBoth(false)
+            dirtyBlocksRef.current = {}
+            reportSave('saved')
+            return Promise.resolve(true)
+          }
           // 用户没动过内容、只是空白被规范化（换行/空行）→ 不写盘，避免"点一下就把整篇重排"。
           var flat = function (s) { return String(s).replace(/[\u200B\u200C\u200D\uFEFF]/g, '').replace(/\s+/g, '') }
           if (!dirtyRef.current && flat(next) === flat(baseRef.current)) {
@@ -1101,6 +1277,8 @@
           savingRef.current = true
           reportSave('saving')
           function attempt(baseHash, retriesLeft) {
+            // 先自增：这之后读到的磁盘内容可能还是写盘前的旧版本
+            writeTickRef.current += 1
             return call('write', {
               sessionId: sessionId,
               cwd: cwd || undefined,
@@ -1112,7 +1290,8 @@
               srcRef.current = next
               baseHashRef.current = value && value.hash ? value.hash : null
               knownHashRef.current = baseHashRef.current
-                  setDirtyBoth(false)
+              if (value && value.mtimeMs) lastWriteMtimeRef.current = Number(value.mtimeMs) || 0
+              setDirtyBoth(false)
               dirtyBlocksRef.current = {}
               reportSave('saved')
               return true
@@ -1428,9 +1607,12 @@
           body = h('div', { className: 'rs-empty' }, docError)
         } else {
           body = h('div', { className: 'rs-body', ref: bodyRef, onScroll: function () { if (sel) setSel(null) } },
+            // 外包一层只做定位：行号栏和正文同属这一个盒子，拖动侧边栏时两者一起动，
+            // 数字永远贴着正文左缘（横向定位全交给 CSS，不再每帧去量 left）。
+            h('div', { className: 'rs-doc-wrap' },
             h('div', {
               ref: artRef,
-              className: 'rs-doc' + (mode === 'studio' ? ' rs-editable' : ''),
+              className: 'rs-doc' + (mode === 'studio' ? ' rs-editable' : '') + (showLines ? ' rs-gutter' : ''),
               contentEditable: mode === 'studio',
               suppressContentEditableWarning: true,
               spellCheck: false,
@@ -1459,7 +1641,27 @@
               } : undefined,
               onMouseUp: onArticleMouseUp,
               onMouseDown: function () { setSel(null) }
+            }),
+            // 行号栏：绝对定位在 .rs-doc-wrap 里（left:0 = 正文左缘），
+            // 随内容一起滚动；数字位置见 paintGutter
+            h('div', {
+              className: 'rs-gutter-rail',
+              ref: gutterRef,
+              onClick: function (event) {
+                var node = event.target
+                var blk = node && node.getAttribute ? node.getAttribute('data-blk') : null
+                if (!blk) return
+                var root = artRef.current
+                var hit = root && root.children ? root.children[Number(blk)] : null
+                if (!hit) return
+                hit.setAttribute('data-line-hit', '1')
+                window.setTimeout(function () {
+                  try { hit.removeAttribute('data-line-hit') } catch (error) { /* 元素可能已重绘 */ }
+                }, 1300)
+                flash('第 ' + (hit.getAttribute('data-line') || '?') + ' 行')
+              }
             })
+            )
           )
         }
 
@@ -1663,8 +1865,46 @@
           renderTabs(editable
             ? h('span', { className: 'rs-tools' }, outlineIcon, syncIcon, studioIcon, saveIcon, reloadIcon)
             : h('span', { className: 'rs-tools' }, syncIcon, convertIcon, reloadIcon)),
-            // 第二行：可编辑文档才显示保存状态
-            editable ? h('div', { className: 'rs-status-row' }, saveHint || '\u00a0') : null,
+            // 第二行：保存状态 + 行号开关 + 跳行框。预览态也保留——
+            // agent 给的是「文件:行」，只读时同样需要按行号找位置。
+            !viewer && screen === 'doc'
+              ? h('div', { className: 'rs-status-row' },
+                  h('span', { className: 'rs-save-hint' }, editable ? (saveHint || '\u00a0') : '只读预览'),
+                  h('span', { className: 'rs-spacer' }),
+                  h('button', {
+                    className: 'rs-line-toggle',
+                    type: 'button',
+                    'data-on': showLines ? '1' : '0',
+                    'aria-pressed': showLines ? 'true' : 'false',
+                    'data-tip': showLines ? '隐藏左侧行号' : '显示左侧行号',
+                    onClick: function () { setShowLines(function (prev) { return !prev }) }
+                  }, '行号'),
+                  h('input', {
+                    className: 'rs-jump-input',
+                    type: 'text',
+                    inputMode: 'numeric',
+                    value: jumpText,
+                    placeholder: '跳到行',
+                    'aria-label': '跳到指定行',
+                    'data-tip': '输入行号回车定位，也认 第三章.md:3 或 3-5',
+                    onFocus: function (event) { try { event.target.select() } catch (error) { /* 老浏览器 */ } },
+                    onChange: function (event) { setJumpText(String(event.target.value || '')) },
+                    onKeyDown: function (event) {
+                      // 别惊动正文的快捷键与 document 上的大纲 Esc 监听
+                      event.stopPropagation()
+                      if (event.key === 'Enter') {
+                        event.preventDefault()
+                        if (jumpToLine(jumpText)) setJumpText('')
+                        return
+                      }
+                      if (event.key === 'Escape') {
+                        setJumpText('')
+                        try { event.target.blur() } catch (error) { /* 忽略 */ }
+                      }
+                    }
+                  })
+                )
+              : null,
             banner,
             !ready ? h('div', { className: 'rs-warn' }, '只读模式：保存通道未就绪。') : null,
             saveState.status === 'failed'

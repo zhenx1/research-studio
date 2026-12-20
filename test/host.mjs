@@ -44,8 +44,8 @@ apply(ctx)
 // ── R11-1：八条 exact 路由 + 一条 vendor 前缀路由 ──────────────────────
 const exactRoutes = routes.filter((r) => r.kind === 'exact')
 const vendorRoutes = routes.filter((r) => r.kind === 'prefix')
-assert(routes.length === 10, '注册了十条路由（八条业务 exact + card exact + vendor 前缀）')
-assert(exactRoutes.length === 9, '其中九条是 kind: exact（八条业务 + card）')
+assert(routes.length === 9, '注册了九条路由（八条业务 exact + vendor 前缀）')
+assert(exactRoutes.length === 8, '其中八条是 kind: exact（业务路由）')
 assert(vendorRoutes.length === 1 && vendorRoutes[0].path === '/research-studio/vendor', '唯一的前缀路由是 /research-studio/vendor')
 const EXPECTED_PATHS = [
   '/research-studio/ping',
@@ -403,7 +403,7 @@ if (view.status === 200) {
               : undefined)
   }
   apply(guardedCtx)
-  assert(guardedRoutes.filter((r) => r.kind === 'exact').length === 9 && guardedRoutes.length === 10, '第二套宿主同样注册九条 exact + vendor 前缀')
+  assert(guardedRoutes.filter((r) => r.kind === 'exact').length === 8 && guardedRoutes.length === 9, '第二套宿主同样注册八条 exact + vendor 前缀')
   const denied = await invoke('POST', '/research-studio/read', {}, guardedRoutes)
   assert(denied.status === 403, 'Connection 拒绝时路由直接 403')
   const deniedGet = await invoke('GET', '/research-studio/ping', undefined, guardedRoutes)
@@ -483,16 +483,6 @@ if (view.status === 200) {
   assert(traversal.status === 404 || traversal.status === 403, '编码后的路径穿越被拒绝')
 }
 
-// ── 预置卡片：模型只发一行 iframe，卡片本体由插件托管 ─────────────────
-{
-  const card = await invoke('GET', '/research-studio/card?type=revision&l=a.md:3&t=%E6%94%B9%E5%90%8E&s=s1')
-  assert(card.status === 200, 'card 路由可用')
-  assert(/text\/html/.test(String(card.headers['content-type'])), 'card 返回 HTML')
-  assert(/frame-ancestors/.test(String(card.headers['content-security-policy'])), 'card 允许被框住（frame-ancestors）')
-  assert(/确定并修改/.test(String(card.body)), '卡片模板里带「确定并修改」按钮')
-  assert(/postMessage/.test(String(card.body)), '卡片模板带 postMessage 回传逻辑')
-  assert(!/https?:\/\//.test(String(card.body).replace(/http:\/\/www\.w3\.org[^"']*/g, '')), '卡片模板不引用外部资源')
-}
 
 // ── /ping 的 docxAudit：包内副本必须能被探测到（仓库根同名目录已删除） ──
 {
@@ -502,15 +492,13 @@ if (view.status === 200) {
     typeof value.paths.docxAudit === 'string' && value.paths.docxAudit.endsWith('docx_audit.py'),
     'docxAudit 指向真实文件：' + value.paths.docxAudit
   )
-
-  const unknown = await invoke('GET', '/research-studio/card?type=../lib/index.js')
-  assert(unknown.status === 404, '非白名单卡片类型被拒绝')
 }
 
 
-// ── 改稿卡片工具：注册了 rs_revision_card，且 schema 带 style 预设 ────────
+// ── 改稿卡片已移除：工具不再注册，提示词改为文本样式规范 ──────────────
 {
   const captured = []
+  const sections = []
   const toolCtx = {
     webServer: { register: () => () => {} },
     effect: (fn) => { fn() },
@@ -518,44 +506,16 @@ if (view.status === 200) {
     get: (name) => (name === 'tools'
       ? { register: (def) => { captured.push(def); return () => {} } }
       : name === 'skills' ? { register: () => () => {} }
-        : name === 'systemPrompt' ? { section: () => () => {} }
+        : name === 'systemPrompt' ? { section: (s) => { sections.push(s); return () => {} } }
           : undefined)
   }
   apply(toolCtx, {})
-  const card = captured.find((d) => d.name === 'rs_revision_card')
-  assert(!!card, '注册了 rs_revision_card 工具')
-  assert(!!card.parameters && !!card.parameters.properties && !!card.parameters.properties.after, '工具参数含 after')
-  const style = card.parameters.properties.style
-  assert(style && Array.isArray(style.enum) && style.enum.join(',') === 'whale,paper,terminal', 'style 参数是三种预设的枚举')
-  assert(!!card.parameters.properties.variants && card.parameters.properties.variants.type === 'array', 'variants 参数存在（多方案）')
-  assert(!card.parameters.required.includes('after'), 'after 不再是必填（多方案时用 variants）')
-  // 裸 JSON Schema 注册的工具自行负责校验（官方 adding-a-tool.md）
-  const rejects = async (args) => {
-    try { await card.execute(args); return false } catch { return true }
-  }
-  assert(await rejects({ line: 3, after: 'x' }), '缺 file 被拒绝')
-  assert(await rejects({ file: '   ', line: 3, after: 'x' }), '空 file 被拒绝')
-  assert(await rejects({ file: 'a.md', line: 0, after: 'x' }), 'line=0 被拒绝')
-  assert(await rejects({ file: 'a.md', after: 'x' }), '缺 line 被拒绝')
-  assert(await rejects({ file: 'a.md', line: 3 }), '空 after 且无 variants 被拒绝')
-  assert(await rejects({ file: 'a.md', line: 3, after: '   ' }), '空白 after 被拒绝')
-  const normalized = await card.execute({ file: ' a.md ', line: 3, after: 'x', style: 'bogus' })
-  assert(normalized.file === 'a.md', 'file 去空白')
-  assert(normalized.style === 'whale', '未知 style 回落 whale')
-  const dropped = await card.execute({ file: 'a.md', line: 3, variants: [{ id: 'A', after: '  ' }, { id: 'B', after: 'ok' }] })
-  assert(dropped.variants.length === 1 && dropped.variants[0].id === 'B', '空正文的 variant 被过滤')
-
-  const multi = card.output.presentationMeta({}, { file: 'a.md', line: 3, variants: [{ id: 'A', after: 'x' }] })
-  assert(Array.isArray(multi.variants) && multi.variants.length === 1, 'meta 里带 variants')
-  assert(typeof card.output.presentationMeta === 'function', 'output.presentationMeta 存在（卡片数据来源）')
-  const meta = card.output.presentationMeta({}, { file: 'a.md', line: 3, after: 'x', style: 'paper' })
-  assert(meta.kind === 'rs-revision' && meta.style === 'paper', 'meta 里带 kind 与 style')
-  // 输出校验开了 additionalProperties: false，返回对象里多一个没声明的字段就会整次调用失败
-  const value = await card.execute({ file: 'a.md', line: 3, after: 'x', style: 'paper', variants: [{ id: 'A', after: 'y' }] })
-  const declared = Object.keys(card.output.schema.properties)
-  const extra = Object.keys(value).filter((k) => !declared.includes(k))
-  assert(extra.length === 0, 'output.schema 声明了所有返回字段（多出：' + extra.join(',') + '）')
-  assert(Object.keys(card.output.presentationMeta({}, value)).every((k) => declared.includes(k)), 'presentationMeta 的字段也都在 schema 里')
+  assert(!captured.some((d) => d.name === 'rs_revision_card'), '改稿卡片工具已移除：不再注册 rs_revision_card')
+  const thesis = sections.find((s) => s && s.name === 'research-studio/thesis-writing')
+  assert(!!thesis, '注册了 thesis-writing 系统提示段落')
+  // 「修改内容」改由引用块承担，提示词里不能再出现卡片工具与按钮语义
+  assert(/「修改内容」写成\*\*引用块\*\*/.test(thesis.text || ''), '系统提示段落规定「修改内容」用引用块')
+  assert(!/rs_revision_card/.test(thesis.text || ''), '系统提示段落已不引用卡片工具')
 }
 
 console.log('\n全部通过。')

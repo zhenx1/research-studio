@@ -69,7 +69,7 @@ assert(typeof def.guide[0].icon === 'function', '卡片有图标组件')
 
 const paneBodies = bodies.filter((b) => b.key === 'dsh-research-studio')
 assert(paneBodies.length === 1, 'body 注册在 sidebar.right.pane.tab 的 id 键上')
-assert(bodies.some((b) => b.key === 'rs_revision_card'), '同时注册了改稿卡片的 toolview（rs_revision_card）')
+assert(!bodies.some((b) => b.key === 'rs_revision_card'), '改稿卡片已移除：不再注册 toolview')
 assert(typeof bodyComponent === 'function', 'body 是组件')
 
 // ── Markdown 引擎 ───────────────────────────────────────────────────────
@@ -105,8 +105,25 @@ assert(blocks[3].type === 'list' && blocks[3].items.length === 2, '列表两项'
 assert(blocks[4].type === 'code' && blocks[4].text.includes('const y = 2'), '代码块保留内容')
 assert(blocks[6].type === 'hr', '分割线')
 
+// ── 行号：块 ⇄ 磁盘原文的行区间（左侧行号栏与「跳到第 N 行」都靠它）─────
+assert(blocks[1].line === 3 && blocks[1].endLine === 3, '段落记下所在行（第 3 行）')
+assert(blocks[3].line === 7 && blocks[3].endLine === 8, '列表是 7–8 行的区间')
+assert(blocks[4].line === 10 && blocks[4].endLine === 14, '代码块含围栏起止行')
+assert(blocks[6].line === 19, '最后一条分割线在第 19 行')
+const splitLine = t.parseBlocks('图 2-1 曲线<table><tr><td>1</td></tr></table>')
+assert(splitLine.length === 2 && splitLine[0].line === 1 && splitLine[1].line === 1, '同行拆成图注+表格后行号不错位')
+assert(t.blockIndexAtLine(blocks, 12) === 4, '行号 12 → 代码块')
+assert(t.blockIndexAtLine(blocks, 6) === 2, '空行落到前一个块')
+assert(t.blockIndexAtLine(blocks, 0) === -1, '行号 0 无效')
+assert(t.blockIndexAtLine(blocks, 999) === blocks.length - 1, '超出末尾落到最后一个块')
+const spec = t.parseLineSpec('第三章.md:3-5')
+assert(spec && spec.start === 3 && spec.end === 5, '文件:起-止 → 行区间')
+assert(t.parseLineSpec('第 3 行').start === 3, '「第 3 行」也认')
+assert(t.parseLineSpec('随便什么') === null, '解析不出行号给 null')
+assert(t.renderBlock(blocks[3], 3, (s) => s).includes('data-line="7" data-line-end="8"'), '多行块的 HTML 带行区间')
+
 const html = blocks.map((b, i) => t.renderBlock(b, i, (s) => s)).join('')
-assert(html.includes('<h1 data-blk="0">3.2 讨论</h1>'), 'heading 渲染带 block 下标')
+assert(html.includes('<h1 data-blk="0" data-line="1">3.2 讨论</h1>'), 'heading 渲染带 block 下标与源码行号')
 const escaped = t.renderBlock(t.parseBlocks('<img src=x onerror=alert(1)>')[0], 0, (s) => s)
 assert(!escaped.includes('<img src=x'), '原始 HTML 被转义')
 
@@ -118,6 +135,47 @@ assert(t.serializeBlock(fakeEl('新标题'), blocks[0]) === '# 新标题', '标�
 assert(t.serializeBlock(fakeEl('改过的段落'), blocks[1]) === '改过的段落', '段落回写')
 assert(t.serializeBlock(fakeEl('', { querySelector: () => fakeEl('const z = 3') }), blocks[4]) === '```ts\nconst z = 3\n```', '代码块回写')
 assert(t.serializeBlock(fakeEl('x'), blocks[6]) === blocks[6].md, '未编辑块原样保留')
+// ── 回归：表格 / 行内公式必须真能写回（否则「已保存」是假话，刷新就回滚） ─────
+const fakeNode = (tagName, value, attrs = {}, extra = {}) => ({
+  nodeType: 1,
+  tagName,
+  getAttribute: (name) => (name in attrs ? attrs[name] : null),
+  childNodes: [{ nodeType: 3, nodeValue: value }],
+  ...extra
+})
+const fakeText = (value) => ({ nodeType: 3, nodeValue: value })
+const mathSpan = fakeNode('SPAN', 'ρT', { 'data-tex': '\\rho_T', class: 'rs-math' })
+const mathPara = { nodeType: 1, tagName: 'P', getAttribute: () => null, childNodes: [fakeText('含公式 '), mathSpan, fakeText(' 与关键词')] }
+assert(t.serializeInline(mathPara) === '含公式 $\\rho_T$ 与关键词', '行内公式回写成 TeX，不退化成字形')
+
+const tableBlock = t.parseBlocks('| 指标 | 说明 |\n| --- | --- |\n| 行1 | 单元格甲 |')[0]
+assert(tableBlock.type === 'table', '表格块被识别')
+const tdCell = (value) => fakeNode('TD', value)
+const thCell = (value) => fakeNode('TH', value)
+const tableEl = {
+  nodeType: 1,
+  tagName: 'DIV',
+  getAttribute: () => null,
+  childNodes: [],
+  querySelectorAll: (sel) => {
+    if (sel === 'thead th') return [thCell('指标'), thCell('说明')]
+    if (sel === 'tbody tr') return [{ querySelectorAll: (s) => (s === 'td' ? [tdCell('行1'), tdCell('单元格甲-改')] : []) }]
+    return []
+  }
+}
+const tableOut = t.serializeBlock(tableEl, tableBlock)
+assert(tableOut === '| 指标 | 说明 |\n| --- | --- |\n| 行1 | 单元格甲-改 |', '表格单元格的改动会写回 Markdown（不再原样吐 b.md）')
+assert(tableOut !== tableBlock.md, '改了表格 ≠ 原文，保存不会退化成空操作')
+assert(t.serializeBlock(tableEl, Object.assign({}, tableBlock, { md: '| a | b |\n| --- | --- |\n| 1 | 2 |' })).indexOf('单元格甲-改') > 0, '表格回写不依赖原来的 b.md')
+
+const mathBlk = t.parseBlocks('\\[\nE = mc^2\n\\]')[0]
+assert(mathBlk.type === 'math', '公式块被识别')
+assert(t.renderBlock(mathBlk, 0, (s) => s).includes('contenteditable="false"'), '公式块在编辑态禁止就地输入（没有可靠反序列化）')
+assert(t.serializeBlock(fakeEl('乱改'), mathBlk) === mathBlk.md, '公式块只按原文回写')
+
+const htmlBlk = t.parseBlocks('<table><tr><td>a</td></tr></table>')[0]
+assert(t.renderBlock(htmlBlk, 0, (s) => s).includes('contenteditable="false"'), 'HTML 块同样禁止就地输入')
+
 
 const lines = t.linesOf(sample, '本研究发现，社交媒体使用时长与睡眠质量呈负相关。')
 assert(lines && lines.start === 3 && lines.end === 3, '选区映射到第 3 行')
@@ -383,22 +441,6 @@ assert(!!imgBlock, '含图片的块被解析出来')
 assert(String(imgBlock.md).includes('<img src="a.png"'), '图片块的 md 原文完整保留（未编辑时按原样回写）')
 assert(!t.serializeBlock({ innerText: '', querySelector: () => null, querySelectorAll: () => [] }, imgBlock).includes('<img'), '纯文本序列化会丢图（这正是需要 renderedText 守卫的原因）')
 
-// ── 卡片桥：来源与载荷校验（S3）──────────────────────────────────────
-// 陌生 origin 一律丢弃；沙箱 iframe（origin 为 "null"）必须能在 window.frames 里找到
-assert(t.bridgeSourceOk({ origin: 'https://evil.example', source: {} }) === false, '卡片桥：陌生 origin 被拒')
-assert(t.bridgeSourceOk({ origin: 'null', source: null }) === false, '卡片桥：没有 source 被拒')
-assert(t.bridgeSourceOk({ origin: 'null', source: sandbox.window }) === true, '卡片桥：同窗口（origin null）放行')
-const fakeFrame = { frames: [] }
-sandbox.window.frames = [fakeFrame]
-assert(t.bridgeSourceOk({ origin: 'null', source: fakeFrame }) === true, '卡片桥：window.frames 里的 frame 放行')
-assert(t.bridgeSourceOk({ origin: 'https://evil.example', source: fakeFrame }) === false, '卡片桥：即便 source 眼熟，跨源 origin 仍被拒')
-
-// 动作白名单与 label 形状：只有这几个动作能走到落盘/自动发送分支
-assert(!t.bridgeActions['rm -rf'], '卡片桥：未知动作不在白名单')
-assert(!!t.bridgeActions['apply-line'] && !!t.bridgeActions.adopt && !!t.bridgeActions.discard && !!t.bridgeActions.undo, '卡片桥：四个合法动作都在白名单')
-assert(t.bridgeLabel.test('第三章.md:5') === true, '卡片桥：文件:行 通过')
-assert(t.bridgeLabel.test('第三章.md:12-18') === true, '卡片桥：文件:起-止 通过')
-assert(t.bridgeLabel.test('javascript:alert(1)') === false, '卡片桥：非 文件:行 的 label 被拒')
 
 // ── 按会话的界面状态（切走再切回来不能丢）──────────────────────────────
 t.uiSave('sess-a', { openPath: 'D:/ws/第三章.md', expanded: { 'D:/ws/lib': true }, mode: 'edit', tabs: ['a.md'] })
@@ -450,16 +492,6 @@ assert(mod.inject.includes('configForms'), 'inject 声明 configForms')
   assert(buttons.length === 2, '有「保存」与「恢复默认」两个按钮')
   assert(buttons.some((b) => /保存/.test(String(b.children))), '其中一个是「保存」')
   assert(buttons.some((b) => /恢复默认/.test(String(b.children))), '其中一个是「恢复默认」')
-  const demoHost = []
-  const walkDemo = (node) => {
-    if (!node) return
-    if (Array.isArray(node)) { node.forEach(walkDemo); return }
-    if (typeof node !== 'object') return
-    if (String(node.props && node.props.className || '').includes('rs-set-card-demo')) demoHost.push(node)
-    walkDemo(node.children)
-  }
-  walkDemo(tree)
-  assert(demoHost.length === 1, '设置页里有「改稿卡片」预览组（同一组件的静态预览）')
   // 数值框必须预填"当前生效值"：已配置的显示配置值，未配置的显示内置默认
   const numberValues = inputs.filter((i) => i.props.type === 'number').map((i) => String(i.props.value))
   assert(JSON.stringify(numberValues) === JSON.stringify(['12', '12', '20', '5', '48']), '数值框预填生效值（fake 配置 readMb=5，其余默认）' + JSON.stringify(numberValues))
@@ -476,12 +508,6 @@ assert(mod.inject.includes('configForms'), 'inject 声明 configForms')
   assert(skipped.length === 0, '没有 configForms 时不注册设置页')
 }
 
-// ── 卡片风格预设：只换 class，不换结构 ───────────────────────────────
-assert(t.cardClassName('') === 'rs-card', '默认风格不加修饰类')
-assert(t.cardClassName('whale') === 'rs-card', 'whale 等于默认')
-assert(t.cardClassName('paper') === 'rs-card rs-card--paper', 'paper 走纸面类')
-assert(t.cardClassName('terminal') === 'rs-card rs-card--terminal', 'terminal 走终端类')
-assert(t.cardClassName('javascript:alert(1)') === 'rs-card', '未知风格被忽略（不会拼进 class）')
 
 // ── 大纲：标题树来自 parseBlocks，跳转按块下标 ────────────────────────
 {
